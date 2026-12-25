@@ -15,7 +15,7 @@ globalThis.ZDM ??= {};
     if (!video.isConnected) return false;
     const rect = video.getBoundingClientRect();
     return rect.width >= MIN_WIDTH && rect.height >= MIN_HEIGHT && visibleArea(rect, view) > 0
-      && video.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+      && video.checkVisibility({ visibilityProperty: true });
   };
 
   /** Prefers a playing video, then the one that fills most of the screen. */

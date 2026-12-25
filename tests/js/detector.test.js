@@ -33,3 +33,8 @@ test('the playing video is picked over a paused neighbour, then the most visible
   const played = new Set([paused, partly, full]);
   assert.equal(pickVideo([paused, partly, full], played, view), full);
 });
+
+test('a transparent video element still counts, because TikTok shows its frames through another layer', () => {
+  const transparent = video({ width: 432, height: 768 }, { checkVisibility: (options = {}) => !options.opacityProperty });
+  assert.equal(isEligible(transparent, view), true);
+});

@@ -281,7 +281,7 @@ class Download:
         info_stem = private / "video"
         command = [
             *base_command(self.tools, self.job.request_headers), *format_arguments(self.job.format_choice),
-            "--newline", "--progress", "--no-quiet", "--no-simulate", "--continue", "--no-mtime",
+            "--newline", "--progress", "--progress-delta", "0.25", "--no-quiet", "--no-simulate", "--continue", "--no-mtime",
             "--retries", str(RETRIES), "--fragment-retries", str(RETRIES),
             "--retry-sleep", "exp=1:10", "--abort-on-unavailable-fragments", "--concurrent-fragments", "4",
             "--match-filters", "!is_live", "--write-info-json",

@@ -1,0 +1,64 @@
+"""Preferences."""
+
+import threading
+
+from gi.repository import Adw, Gio, GLib, Gtk
+
+from ..files import mount_point_of
+from ..tools import engine_version
+
+
+class SettingsDialog(Adw.PreferencesDialog):
+    def __init__(self, app):
+        super().__init__(title="Pengaturan")
+        self._app = app
+        page = Adw.PreferencesPage()
+        downloads = Adw.PreferencesGroup(title="Unduhan")
+        self._folder = Adw.ActionRow(title="Folder penyimpanan", subtitle=app.settings.output_root,
+                                     use_markup=False)
+        choose = Gtk.Button(label="Ubah", valign=Gtk.Align.CENTER)
+        choose.connect("clicked", self._choose_folder)
+        self._folder.add_suffix(choose)
+        parallel = Adw.SpinRow.new_with_range(1, 5, 1)
+        parallel.set_title("Unduhan bersamaan")
+        parallel.set_value(app.settings.max_parallel)
+        parallel.connect("notify::value", lambda row, _: self._set_parallel(int(row.get_value())))
+        downloads.add(self._folder)
+        downloads.add(parallel)
+        engine = Adw.PreferencesGroup(title="Mesin unduh")
+        self._engine = Adw.ActionRow(title="yt-dlp", subtitle="Memeriksa versi…")
+        engine.add(self._engine)
+        page.add(downloads)
+        page.add(engine)
+        self.add(page)
+        self._show_version()
+
+    def _show_version(self) -> None:
+        def work():
+            version = engine_version() or "belum terpasang"
+            GLib.idle_add(lambda: self._engine.set_subtitle(f"Versi {version}") and False)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _set_parallel(self, count: int) -> None:
+        self._app.settings.max_parallel = count
+        self._app.settings.save()
+        self._app.queue.set_max_parallel(count)
+
+    def _choose_folder(self, _button) -> None:
+        dialog = Gtk.FileDialog(title="Pilih folder penyimpanan",
+                                initial_folder=Gio.File.new_for_path(self._app.settings.output_root))
+
+        def chosen(source, result):
+            try:
+                folder = source.select_folder_finish(result).get_path()
+            except GLib.Error:
+                return  # Cancelled.
+            settings = self._app.settings
+            settings.output_root, settings.mount_point = folder, mount_point_of(folder)
+            settings.save()
+            # Existing jobs keep the folder they started in.
+            self._app.queue.output_root = folder
+            self._folder.set_subtitle(folder)
+
+        dialog.select_folder(self.get_root(), None, chosen)

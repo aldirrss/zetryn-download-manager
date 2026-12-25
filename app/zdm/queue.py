@@ -36,6 +36,9 @@ class Queue:
         """listener(event, job), where event is "added", "updated", or "removed"."""
         self._listeners.append(listener)
 
+    def disconnect(self, listener: Callable) -> None:
+        self._listeners.remove(listener)
+
     def jobs(self) -> list[Job]:
         return list(self._jobs.values())
 
@@ -185,5 +188,5 @@ class Queue:
         self._notify(event, job)
 
     def _notify(self, event: str, job: Job) -> None:
-        for listener in self._listeners:
+        for listener in list(self._listeners):
             listener(event, job)
