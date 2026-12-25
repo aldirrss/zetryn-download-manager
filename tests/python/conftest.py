@@ -37,6 +37,20 @@ def media(tmp_path_factory):
     ffmpeg("-i", folder / "silent.mp4", "-c", "copy", "-f", "hls", "-hls_time", "1",
            "-hls_playlist_type", "vod", "-hls_segment_filename", folder / "mute%03d.ts",
            folder / "silent.m3u8")
+    # Some sites put a tiny image in front of every segment, so an image host will store it.
+    ffmpeg("-f", "lavfi", "-i", "color=s=1x1", "-frames:v", "1", folder / "pixel.bmp")
+    ffmpeg("-f", "lavfi", "-i", "color=s=1x1", "-frames:v", "1", folder / "pixel.png")
+    for name, source_list, image in (("bmp", "index", "pixel.bmp"), ("png", "index", "pixel.png"),
+                                     ("mutebmp", "silent", "pixel.bmp")):
+        playlist = (folder / f"{source_list}.m3u8").read_text()
+        for segment in [line for line in playlist.splitlines() if line and not line.startswith("#")]:
+            data = (folder / image).read_bytes() + (folder / segment).read_bytes()
+            (folder / f"{name}-{segment}").write_bytes(data)
+            playlist = playlist.replace(segment, f"{name}-{segment}")
+        (folder / f"{name}.m3u8").write_text(playlist)
+        (folder / f"{name}-master.m3u8").write_text(
+            '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=320x240,'
+            f'CODECS="avc1.42c01e,mp4a.40.2"\n{name}.m3u8\n')
     drm = (folder / "index.m3u8").read_text().replace(
         "#EXTINF", '#EXT-X-KEY:METHOD=SAMPLE-AES,URI="skd://key",KEYFORMAT="com.apple.streamingkeydelivery"'
         "\n#EXTINF", 1)

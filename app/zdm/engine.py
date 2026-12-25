@@ -23,6 +23,7 @@ STOP_TIMEOUT = 20  # Killing yt-dlp early loses the data it has not written yet.
 PROBE_TIMEOUT = 90
 SAFE_HEADERS = {"referer": "Referer", "origin": "Origin", "user-agent": "User-Agent"}
 MP4_CODECS = {"h264", "hevc", "av1", "vp9", "aac", "mp3", "ac3", "eac3", "opus"}
+IMAGE_CODECS = {"bmp", "png", "apng", "gif", "webp", "mjpeg"}
 SITE_NAMES = {"biliintl": "bstation", "bilibili": "bilibili", "youtube": "youtube", "tiktok": "tiktok"}
 PROGRESS_FIELDS = "{status,downloaded_bytes,total_bytes,total_bytes_estimate,speed,fragment_index,fragment_count}"
 
@@ -357,9 +358,9 @@ class Download:
         self.on_progress(1.0, None, output.stat().st_size)
         return output
 
-    def _inspect(self, path: Path) -> tuple[dict[str, str], str, float]:
+    def _inspect(self, path: Path, read_as: str | None = None) -> tuple[dict[str, str], str, float]:
         result = subprocess.run(
-            [self.tools.ffprobe, "-v", "error", "-show_entries",
+            [self.tools.ffprobe, "-v", "error", *(["-f", read_as] if read_as else []), "-show_entries",
              "stream=codec_type,codec_name:format=format_name,duration", "-of", "json", str(path)],
             capture_output=True, text=True, stdin=subprocess.DEVNULL)
         data = json.loads(result.stdout or "{}")
@@ -370,6 +371,13 @@ class Download:
     def _finalize(self, path: Path, info: dict) -> Path:
         """Check the streams and repackage to MP4, or MKV when a codec does not fit. Never re-encodes."""
         codecs, container, _ = self._inspect(path)
+        read_as = None
+        if codecs.get("video") in IMAGE_CODECS:
+            # Some sites put a tiny image in front of every segment, which hides the transport stream.
+            hidden = self._inspect(path, "mpegts")
+            if "video" in hidden[0]:
+                codecs, container, _ = hidden
+                read_as = "mpegts"
         audio_only = self.job.format_choice == "audio"
         selected = info.get("requested_formats") or [info]
         expects_audio = audio_only or any(f.get("acodec") not in (None, "none") for f in selected)
@@ -383,17 +391,17 @@ class Download:
             fits_mp4 = {codecs["video"], codecs.get("audio", "aac")} <= MP4_CODECS
             wanted = "mp4" if fits_mp4 else "matroska"
             if wanted not in container:
-                path = self._remux(path, ".mp4" if fits_mp4 else ".mkv", codecs)
+                path = self._remux(path, ".mp4" if fits_mp4 else ".mkv", codecs, read_as)
         expected = info.get("duration") or 0
         if self._inspect(path)[2] < expected * 0.9 - 2:
             path.unlink()
             raise ZdmError(ErrorCode.NETWORK, "The downloaded file is shorter than the source")
         return path
 
-    def _remux(self, path: Path, suffix: str, codecs: dict[str, str]) -> Path:
+    def _remux(self, path: Path, suffix: str, codecs: dict[str, str], read_as: str | None = None) -> Path:
         temporary = path.with_name(path.stem + ".zdm-tmp" + suffix)
-        command = [self.tools.ffmpeg, "-v", "error", "-y", "-i", str(path), "-map", "0:v:0", "-map", "0:a?",
-                   "-c", "copy"]
+        command = [self.tools.ffmpeg, "-v", "error", "-y", *(["-f", read_as] if read_as else []),
+                   "-i", str(path), "-map", "0:v:0", "-map", "0:a?", "-c", "copy"]
         if suffix == ".mp4":
             command += ["-movflags", "+faststart"]
             if codecs["video"] == "hevc":

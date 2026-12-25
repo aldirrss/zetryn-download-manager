@@ -133,6 +133,24 @@ def test_missing_audio_is_a_failure(server, tools, root):
     assert run.error.code == "unknown" and "audio" in run.error.detail
 
 
+@pytest.mark.parametrize("name", ["bmp-master.m3u8", "bmp.m3u8", "png-master.m3u8"])
+def test_segments_disguised_as_images_become_a_normal_mp4(server, tools, root, name):
+    run = Run(job(f"{server.url}/{name}"), root, tools).wait()
+    assert run.error is None and not run.silent
+    codecs, container = streams(tools, run.path)
+    assert run.path.suffix == ".mp4" and "mp4" in container["format_name"]
+    assert codecs == {"video": "h264", "audio": "aac"}
+    assert float(container["duration"]) == pytest.approx(6, abs=0.5)
+    subprocess.run([tools.ffmpeg, "-v", "error", "-xerror", "-i", str(run.path), "-f", "null", "-"], check=True)
+    assert [p.name for p in run.path.parent.iterdir() if p.suffix not in (".mp4", ".json")] == []
+
+
+def test_missing_audio_is_still_noticed_behind_a_disguise(server, tools, root):
+    run = Run(job(f"{server.url}/mutebmp-master.m3u8"), root, tools).wait()
+    assert run.path is None
+    assert run.error.code == "unknown" and run.error.detail == "The downloaded file has no audio"
+
+
 @pytest.mark.parametrize("name,status,code", [
     ("movie.mp4", 403, "link_expired"), ("movie.mp4", 404, "unavailable"), ("seg003.ts", 404, "unavailable"),
 ])
