@@ -18,17 +18,25 @@ supports, and most sites whose player uses HLS, DASH, or plain video files, `.ts
 Needs Google Chrome and Ubuntu 24.04 or newer (developed and tested on 26.04), or another Linux with
 GTK 4.12 and libadwaita 1.5.
 
-1. Install what it builds on. Node.js is needed for YouTube.
+1. Install what it builds on.
    ```
-   sudo apt install git ffmpeg nodejs python3-venv python3-gi gir1.2-gtk-4.0 gir1.2-adw-1
+   sudo apt update
+   sudo apt install git curl ffmpeg python3-venv python3-gi gir1.2-gtk-4.0 gir1.2-adw-1
    ```
-2. Get ZDM and install it for your user, without sudo.
+2. Install Node.js 22 or newer, which YouTube downloads need.
+   - Ubuntu 26.04: `sudo apt install nodejs`
+   - Ubuntu 24.04: its own package is too old, so use [nvm](https://github.com/nvm-sh/nvm), then run
+     `nvm install 24`. Remove an older `/usr/bin/node` with `sudo apt remove nodejs`, because ZDM would
+     use that one first.
+3. Get ZDM and install it for your user, without sudo.
    ```
    git clone https://github.com/aldirrss/zetryn-download-manager.git
    cd zetryn-download-manager
    ./install.sh
    ```
-3. Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, and select `extension/`.
+4. Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, and select the
+   `extension` folder inside `zetryn-download-manager`.
+5. Reload pages that were already open, play a video, and click **Download video**.
 
 Keep this folder: Chrome loads the extension from it. It is not in the Chrome Web Store, which does not
 allow YouTube downloaders.
@@ -47,7 +55,7 @@ allow YouTube downloaders.
 ## Update and uninstall
 
 - yt-dlp: **Options → Update**. Do this first when a site stops working.
-- ZDM: update this folder, run `./install.sh` again, close the ZDM window, reload the extension at `chrome://extensions`.
+- ZDM: run `git pull` and `./install.sh` in this folder, close the ZDM window, reload the extension at `chrome://extensions`.
 - Remove: `./uninstall.sh`. Videos are kept.
 
 ## Limits
