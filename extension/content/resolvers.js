@@ -34,9 +34,21 @@ globalThis.ZDM ??= {};
     return path ? `https://www.bilibili.tv${path}` : null;
   }
 
+  function x(video, location) {
+    const POST = /^\/(\w+|i\/web)\/status\/\d+(\/video\/\d+)?/;
+    const post = video.closest('article');
+    // The time of a post links to it; other links may lead to replies or quoted posts.
+    const own = post?.querySelector('a[href*="/status/"]:has(time)')?.getAttribute('href').match(POST)?.[0];
+    const page = own ?? location.pathname.match(POST)?.[0];
+    if (!page) return null;
+    const media = [...post?.querySelectorAll('[data-testid="tweetPhoto"]') ?? []].filter((m) => !m.closest('div[role="link"]'));
+    const index = media.findIndex((m) => m.contains(video));
+    return `https://x.com${page}${media.length > 1 && index >= 0 && !page.includes('/video/') ? `/video/${index + 1}` : ''}`;
+  }
+
   const RESOLVERS = [
     ['tiktok.com', tiktok], ['youtube.com', youtube], ['youtube-nocookie.com', youtube],
-    ['bilibili.tv', bstation],
+    ['bilibili.tv', bstation], ['x.com', x], ['twitter.com', x],
   ];
   const find = (host) => RESOLVERS.find(([domain]) => isHost(host, domain))?.[1];
 

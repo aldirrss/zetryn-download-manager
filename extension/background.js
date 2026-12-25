@@ -197,6 +197,15 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   return true;
 });
 
+// Chrome adds content scripts to new pages only, so pages that are already open would have no button.
+chrome.runtime.onInstalled.addListener(async () => {
+  const [{ js: files }] = chrome.runtime.getManifest().content_scripts;
+  for (const { id } of await chrome.tabs.query({ url: ['http://*/*', 'https://*/*'], discarded: false })) {
+    // Some pages, such as the Chrome Web Store, refuse all extensions.
+    chrome.scripting.executeScript({ target: { tabId: id, allFrames: true }, files }).catch(() => {});
+  }
+});
+
 chrome.action.onClicked.addListener(async () => {
   const reply = await request('show');
   if (!reply.ok) chrome.runtime.openOptionsPage();

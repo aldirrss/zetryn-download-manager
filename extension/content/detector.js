@@ -42,12 +42,15 @@ globalThis.ZDM ??= {};
       && video.checkVisibility({ visibilityProperty: true });
   };
 
+  // Some pages keep empty players around for later use.
+  const hasVideo = (video) => Boolean(video.readyState || video.currentSrc || video.poster || video.querySelector('source'));
+
   /** Prefers a playing video, then the one that fills most of the screen. */
-  ZDM.pickVideo = (videos, played, view) => {
+  ZDM.pickVideo = (videos, view) => {
     let best = null;
     let bestScore = 0;
     for (const video of videos) {
-      if (!played.has(video) || !ZDM.isEligible(video, view)) continue;
+      if (!hasVideo(video) || !ZDM.isEligible(video, view)) continue;
       const score = visibleArea(video.getBoundingClientRect(), view) + (video.paused ? 0 : 1e9);
       if (score > bestScore) [best, bestScore] = [video, score];
     }

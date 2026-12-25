@@ -96,3 +96,17 @@ test('on Shorts the button sits below the controls of the player', () => {
   assert.equal(buttonOffset(new URL('https://www.youtube.com/watch?v=tCyzdDvpVnA')), 10);
   assert.equal(buttonOffset(new URL('https://a.example/shorts/tCyzdDvpVnA')), 10);
 });
+
+test('an X post is found from its feed entry, the post page, or the media viewer', () => {
+  const media = '<div data-testid="tweetPhoto"></div>';
+  const post = (id, inner) => `<article><a href="/NASA">NASA</a><a href="/NASA/status/${id}"><time>1h</time></a>${inner}</article>`;
+  const player = '<div data-testid="tweetPhoto"><video></video></div>';
+  assert.equal(resolve('https://x.com/home', post('111', '') + post('222', player)), 'https://x.com/NASA/status/222');
+  assert.equal(resolve('https://x.com/home', post('222', media + player)), 'https://x.com/NASA/status/222/video/2');
+  assert.equal(resolve('https://x.com/home', post('222', `${media}<div role="link">${player}</div>`)), 'https://x.com/NASA/status/222');
+  assert.equal(resolve('https://twitter.com/NASA/status/333?s=20', '<video></video>'), 'https://x.com/NASA/status/333');
+  assert.equal(resolve('https://x.com/NASA/status/333/video/2', '<video></video>'), 'https://x.com/NASA/status/333/video/2');
+  assert.equal(resolve('https://x.com/i/status/333', '<video></video>'), 'https://x.com/i/status/333');
+  assert.equal(resolve('https://x.com/home', '<video></video>'), null);
+  assert.equal(hasResolver('netflix.com'), false);
+});

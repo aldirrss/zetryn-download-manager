@@ -56,14 +56,20 @@ describe('button', { concurrency: 1 }, () => {
     }, 'button above the fullscreen player', 3000);
   });
 
-  test('no button for small, never-played, or hover-preview videos', async () => {
+  test('no button for small, empty, or hover-preview videos', async () => {
     const pages = await Promise.all([
       openPage(browser, 'https://small.example/', clip.replace('640px', '180px')),
-      openPage(browser, 'https://idle.example/', clip.replace('autoplay', '')),
+      openPage(browser, 'https://empty.example/', '<video style="width:640px;height:360px"></video>'),
       openPage(browser, 'https://m.youtube.com/', `<div id="inline-preview-player">${clip}</div>`),
     ]);
     await pages[0].waitForTimeout(1500);
     for (const page of pages) assert.equal(await overlay(page).count(), 0, page.url());
+  });
+
+  test('a video that waits for a click gets a button, and is saved as itself', async () => {
+    const page = await openPage(browser, 'https://idle.example/', clip.replace('autoplay', 'preload="none"'));
+    await clickButton(page);
+    await until(() => probes('idle.example').length, 'probe');
   });
 
   for (const mode of ['open', 'closed']) {
@@ -116,5 +122,23 @@ describe('button', { concurrency: 1 }, () => {
     await page.evaluate(() => { document.querySelectorAll('video')[1].remove(); });
     await page.waitForTimeout(600);
     assert.equal(await overlay(page).count(), 0);
+  });
+
+  test('pages that were open during an extension update get a working button without a reload', async () => {
+    const page = await openPage(browser, 'https://www.youtube.com/watch?v=ddddddddddd', `<div id="movie_player">${clip}</div>`);
+    await overlay(page).waitFor({ state: 'attached' });
+    const manager = await browser.context.newPage();
+    await manager.goto('chrome://extensions');
+    await manager.evaluate(async () => {
+      // Chrome turns off a reloaded unpacked extension without developer mode.
+      await chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true });
+      const [{ id }] = await chrome.developerPrivate.getExtensionsInfo({});
+      await chrome.developerPrivate.reload(id, { failQuietly: true });
+    });
+    await page.bringToFront();
+    await page.waitForTimeout(2500);
+    assert.equal(await overlay(page).count(), 1, 'exactly one button');
+    await clickButton(page);
+    await until(() => probes('ddddddddddd').length, 'probe after the update');
   });
 });

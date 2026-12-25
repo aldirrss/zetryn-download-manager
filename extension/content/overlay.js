@@ -42,6 +42,7 @@ globalThis.ZDM ??= {};
     storage_missing: 'The storage drive is not connected.',
     app_missing: 'The Zetryn Download Manager app is not installed or cannot start.',
     unsupported: 'The player on this page is not supported yet.',
+    not_played: 'Play the video first, then try again.',
     reloaded: 'The extension was updated. Reload this page.',
     unknown: 'Something went wrong. Try again.',
   };
