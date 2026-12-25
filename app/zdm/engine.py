@@ -18,6 +18,7 @@ from .files import check_storage, safe_output_path
 from .models import ErrorCode, Job, ZdmError
 
 RETRIES = 5
+STOP_TIMEOUT = 20  # Killing yt-dlp early loses the data it has not written yet.
 PROBE_TIMEOUT = 90
 SAFE_HEADERS = {"referer": "Referer", "origin": "Origin", "user-agent": "User-Agent"}
 MP4_CODECS = {"h264", "hevc", "av1", "vp9", "aac", "mp3", "ac3", "eac3", "opus"}
@@ -147,6 +148,8 @@ def probe(url: str, headers: dict, tools: Tools, page_url: str = "", page_only: 
     except ValueError:
         info = None
     if info and info.get("_type") == "playlist":
+        if page_only:
+            raise ZdmError(ErrorCode.UNSUPPORTED, "This page lists several videos")
         info = next((entry for entry in info.get("entries") or [] if entry), None)
     if not info:
         raise ZdmError(classify_error(result.stderr), _last_error(result.stderr))
@@ -221,11 +224,11 @@ class Download:
         if process:
             self._signal(process, signal.SIGINT)
             try:
-                process.wait(5)
+                process.wait(STOP_TIMEOUT)
             except subprocess.TimeoutExpired:
                 self._signal(process, signal.SIGKILL)
         if self._thread.is_alive() and self._thread is not threading.current_thread():
-            self._thread.join(10)
+            self._thread.join(STOP_TIMEOUT)
 
     @staticmethod
     def _signal(process: subprocess.Popen, number: int) -> None:
@@ -250,9 +253,10 @@ class Download:
         with self._lock:
             if self._stopped:
                 raise ZdmError(ErrorCode.UNKNOWN, "stopped")
+            # An ignored interrupt would be inherited and make pausing impossible, so env resets it.
             # setpriv stops the child if the app dies, so no orphan writes to the same file.
             self._process = subprocess.Popen(
-                ["/usr/bin/setpriv", "--pdeathsig", "INT", *command], stdin=subprocess.DEVNULL,
+                ["/usr/bin/env", "--default-signal=INT", "/usr/bin/setpriv", "--pdeathsig", "INT", *command], stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace",
                 start_new_session=True)
             return self._process

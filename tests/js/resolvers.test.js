@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { JSDOM } from 'jsdom';
+import '../../extension/content/resolvers.js';
+
+const { resolveVideoUrl, hasResolver } = globalThis.ZDM;
+
+function resolve(url, body, selector = 'video') {
+  const { document } = new JSDOM(body, { url }).window;
+  return resolveVideoUrl(document.querySelector(selector), new URL(url));
+}
+
+const card = (n, id, name) => `<article id="one-column-item-${n}"><section id="media-card-${n}" data-e2e="feed-video">
+  <div><div id="xgwrapper-0-${id}" class="xgplayer-container"><div><video class="${name}"></video></div></div></div>
+  </section></article>`;
+const feed = card(0, '7720097933189827848', 'a') + card(1, '7719140827452181812', 'b');
+
+test('TikTok feed: each player resolves to its own video', () => {
+  assert.equal(resolve('https://www.tiktok.com/foryou', feed, '.a'), 'https://www.tiktok.com/@_/video/7720097933189827848');
+  assert.equal(resolve('https://www.tiktok.com/foryou', feed, '.b'), 'https://www.tiktok.com/@_/video/7719140827452181812');
+});
+
+test('TikTok video page: the player wins over the address bar after scrolling on', () => {
+  const url = 'https://www.tiktok.com/@hankgreen1/video/7720097933189827848';
+  assert.equal(resolve(url, feed, '.b'), 'https://www.tiktok.com/@_/video/7719140827452181812');
+});
+
+test('TikTok video page without a recognisable player uses the address bar', () => {
+  assert.equal(resolve('https://www.tiktok.com/@a.b/video/7720097933189827848?x=1', '<video></video>'),
+    'https://www.tiktok.com/@a.b/video/7720097933189827848');
+});
+
+test('TikTok feed without a recognisable player is not guessed', () => {
+  assert.equal(resolve('https://www.tiktok.com/foryou', '<video></video>'), null);
+});
+
+const player = '<div id="movie_player"><a class="ytp-title-link" href="https://www.youtube.com/watch?v=mini1234567&t=3"></a><video></video></div>';
+
+test('YouTube watch page', () => {
+  assert.equal(resolve('https://www.youtube.com/watch?v=jNQXAC9IVRw&list=PL1&t=5s', player),
+    'https://www.youtube.com/watch?v=jNQXAC9IVRw');
+});
+
+test('YouTube Shorts', () => {
+  assert.equal(resolve('https://www.youtube.com/shorts/Kmkbtf2gQxY', '<div id="shorts-player"><video></video></div>'),
+    'https://www.youtube.com/shorts/Kmkbtf2gQxY');
+});
+
+test('YouTube miniplayer resolves to the video that is playing, not the page', () => {
+  assert.equal(resolve('https://www.youtube.com/', player), 'https://www.youtube.com/watch?v=mini1234567');
+});
+
+test('YouTube hover preview gets nothing', () => {
+  assert.equal(resolve('https://www.youtube.com/', '<div id="inline-preview-player"><video></video></div>'), null);
+  assert.equal(resolve('https://www.youtube.com/watch?v=jNQXAC9IVRw', '<div id="inline-preview-player"><video></video></div>'), null);
+});
+
+test('YouTube embed', () => {
+  assert.equal(resolve('https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0', player),
+    'https://www.youtube.com/watch?v=jNQXAC9IVRw');
+});
+
+test('Bstation video and episode pages', () => {
+  assert.equal(resolve('https://www.bilibili.tv/en/video/2045730385?bstar_from=x', '<div id="bilibiliPlayer"><video></video></div>'),
+    'https://www.bilibili.tv/en/video/2045730385');
+  assert.equal(resolve('https://www.bilibili.tv/id/play/34613/341736', '<video></video>'),
+    'https://www.bilibili.tv/id/play/34613/341736');
+  assert.equal(resolve('https://www.bilibili.tv/id', '<video></video>'), null);
+});
+
+test('other sites have no resolver, including look-alike hosts', () => {
+  for (const host of ['example.com', 'nottiktok.com', 'youtube.com.evil.example']) {
+    assert.equal(hasResolver(host), false);
+  }
+  assert.equal(hasResolver('m.youtube.com'), true);
+});

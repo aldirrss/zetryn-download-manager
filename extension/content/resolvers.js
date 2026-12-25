@@ -1,0 +1,43 @@
+// Finds the page address of the video inside a given player.
+// Content scripts cannot be modules, so they share one namespace in their isolated world.
+globalThis.ZDM ??= {};
+
+(() => {
+  const isHost = (host, domain) => host === domain || host.endsWith(`.${domain}`);
+
+  function tiktok(video, location) {
+    // The feed never puts the video in a link, but the player wrapper carries its ID.
+    const id = video.closest('[id^="xgwrapper-"]')?.id.match(/^xgwrapper-\d+-(\d{15,})$/)?.[1];
+    if (id) return `https://www.tiktok.com/@_/video/${id}`;
+    const page = location.pathname.match(/^\/@[\w.-]+\/video\/\d+/)?.[0];
+    return page ? `https://www.tiktok.com${page}` : null;
+  }
+
+  function youtube(video, location) {
+    const watch = (id) => (/^[\w-]{11}$/.test(id ?? '') ? `https://www.youtube.com/watch?v=${id}` : null);
+    if (video.closest('#inline-preview-player, ytd-video-preview')) return null;
+    const [, kind, id] = location.pathname.match(/^\/(shorts|embed|live)\/([\w-]{11})/) ?? [];
+    if (kind === 'shorts') return video.closest('#shorts-player') ? `https://www.youtube.com/shorts/${id}` : null;
+    if (kind) return watch(id);
+    if (location.pathname === '/watch') return watch(location.searchParams.get('v'));
+    // The miniplayer keeps playing while the address bar shows another page.
+    const link = video.closest('#movie_player')?.querySelector('a.ytp-title-link[href]')?.href;
+    return link ? watch(new URL(link).searchParams.get('v')) : null;
+  }
+
+  function bstation(_video, location) {
+    const page = location.pathname.match(/^(\/[a-z]{2})?\/(video\/\d+|play\/\d+(\/\d+)?)/)?.[0];
+    return page ? `https://www.bilibili.tv${page}` : null;
+  }
+
+  const RESOLVERS = [
+    ['tiktok.com', tiktok], ['youtube.com', youtube], ['youtube-nocookie.com', youtube],
+    ['bilibili.tv', bstation],
+  ];
+  const find = (host) => RESOLVERS.find(([domain]) => isHost(host, domain))?.[1];
+
+  ZDM.hasResolver = (host) => Boolean(find(host));
+
+  /** Returns null when unsure: a wrong video is worse than none. */
+  ZDM.resolveVideoUrl = (video, location) => find(location.hostname)?.(video, new URL(location.href)) ?? null;
+})();

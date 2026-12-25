@@ -1,0 +1,13 @@
+{
+  "name": "zetryn-download-manager",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test 'tests/js/*.test.js'",
+    "test:e2e": "node --test 'tests/e2e/*.test.js'"
+  },
+  "devDependencies": {
+    "jsdom": "^31.3.0",
+    "playwright": "^1.66.1"
+  }
+}

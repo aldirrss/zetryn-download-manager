@@ -1,0 +1,53 @@
+{
+  "manifest_version": 3,
+  "name": "Zetryn Download Manager",
+  "version": "0.1.0",
+  "description": "Simpan video yang sedang diputar lewat aplikasi Zetryn Download Manager.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0hgAM64gBHfKzpBOxnGlumhTInuJD0sn/yoVZiYh2vENIJFqFx4pAUkl3Xc7PWZwW1TBYIW1BkMeACsXsKHWZwua0ThraIg6kPcL+dWZs3sBPKF+C0J8tiGno/8/V4PxjCLJiKFWGtOjDaSN6m2Yr7aU/ymObUUzxeDA6xtUrOA/Fj002c3u5COw8orudS4cKlCP+YDC4Qs06DfuqXhI0fUR4a77Dr97yrdT7KLyfujYk7n8DsQX9C5tz6EtYtPtAO0Ubu73zJ0y+pU2Q9CK7JmNbn8XfQrb8opEasoo/c8pr+8Gv9RYhhg0RS14qUkxjedmeWqfRyRyRWb26h3rIwIDAQAB",
+  "minimum_chrome_version": "120",
+  "permissions": [
+    "nativeMessaging",
+    "storage"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "all_frames": true,
+      "match_about_blank": true,
+      "run_at": "document_idle",
+      "js": [
+        "content/resolvers.js",
+        "content/detector.js",
+        "content/overlay.js",
+        "content/main.js"
+      ]
+    }
+  ],
+  "action": {
+    "default_title": "Buka Zetryn Download Manager",
+    "default_icon": {
+      "16": "icons/16.png",
+      "32": "icons/32.png",
+      "48": "icons/48.png",
+      "128": "icons/128.png"
+    }
+  },
+  "options_ui": {
+    "page": "options.html"
+  },
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  }
+}

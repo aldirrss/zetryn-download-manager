@@ -1,4 +1,5 @@
 import json
+import signal
 import subprocess
 import threading
 import time
@@ -87,22 +88,41 @@ def test_audio_only(server, tools, root):
 
 
 def test_stop_then_start_reuses_partial_data(server, tools, root):
-    server.delay = 0.1
+    server.delay = 0.2
     first = Run(job(f"{server.url}/movie.mp4"), root, tools)
     first.download.start()
     deadline = time.time() + 30
-    while not (first.progress and 0.1 < first.progress[-1] < 0.9):
+    while not (first.progress and 0.1 < first.progress[-1] < 0.6):
         assert time.time() < deadline and not first.ended.is_set()
         time.sleep(0.05)
     first.download.stop()
     assert not first.ended.is_set(), "a stopped download is neither finished nor failed"
+    partial = [(p.name, p.stat().st_size) for p in root.rglob("*") if p.is_file()]
+    assert partial[0][0].endswith(".part") and partial[0][1] > 0
     server.delay = 0
     server.requests.clear()
     second = Run(job(f"{server.url}/movie.mp4"), root, tools).wait()
     assert second.error is None
     ranges = [headers.get("Range", "") for _, headers in server.requests]
-    assert any(r.startswith("bytes=") and not r.startswith("bytes=0-") for r in ranges)
+    assert any(r.startswith("bytes=") and not r.startswith("bytes=0-") for r in ranges), (partial, ranges)
     subprocess.run([tools.ffmpeg, "-v", "error", "-xerror", "-i", str(second.path), "-f", "null", "-"], check=True)
+
+
+def test_stop_works_when_the_app_was_started_with_interrupts_ignored(server, tools, root):
+    server.delay = 0.2
+    previous = signal.signal(signal.SIGINT, signal.SIG_IGN)  # As shells do for background jobs.
+    try:
+        run = Run(job(f"{server.url}/movie.mp4"), root, tools)
+        run.download.start()
+        while not (run.progress and run.progress[-1]):
+            assert not run.ended.is_set()
+            time.sleep(0.05)
+        started = time.time()
+        run.download.stop()
+        assert time.time() - started < 3
+    finally:
+        signal.signal(signal.SIGINT, previous)
+    assert [p.suffix for p in root.rglob("*") if p.is_file()] == [".part"]
 
 
 def test_missing_audio_is_a_failure(server, tools, root):
@@ -190,3 +210,13 @@ def test_height_size_includes_separate_audio():
                {"width": 1280, "height": 720, "vcodec": "av1", "acodec": "none"},
                {"vcodec": "none", "acodec": "aac", "filesize": 10}]
     assert engine.list_heights(formats) == [{"height": 1080, "size": 110}, {"height": 720, "size": None}]
+
+
+def test_page_mode_refuses_lists_of_videos(tools, monkeypatch):
+    listing = json.dumps({"_type": "playlist", "entries": [{"id": "1", "title": "x"}]})
+    fake = subprocess.CompletedProcess([], 0, stdout=listing, stderr="")
+    monkeypatch.setattr(engine.subprocess, "run", lambda *a, **k: fake)
+    with pytest.raises(ZdmError) as error:
+        probe("https://site.example/@someone", {}, tools, page_only=True)
+    assert error.value.code == "unsupported"
+    assert probe("https://site.example/x.m3u8", {}, tools).media_id == "1"
