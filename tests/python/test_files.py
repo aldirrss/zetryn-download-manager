@@ -1,0 +1,67 @@
+import os
+
+import pytest
+
+from zdm import files
+from zdm.files import check_storage, safe_output_path
+from zdm.models import Job, ZdmError
+
+
+def job(title="Hello", media_id="abc123", site="tiktok"):
+    return Job(source_url="https://example.com/v", site=site, title=title, media_id=media_id)
+
+
+@pytest.mark.parametrize("title", [
+    "a/b\\c", "../../etc/passwd", "line\nbreak\x00nul", "..hidden", "🎬 emoji 🎬",
+    "x" * 300, "🎬" * 300, "", "   ", ".", "100% real",
+])
+def test_name_is_valid_and_stays_in_site_folder(tmp_path, title):
+    stem = safe_output_path(job(title), tmp_path)
+    assert stem.parent == tmp_path / "Video" / "tiktok"
+    assert not stem.name.startswith(".")
+    assert all(ord(c) >= 32 for c in stem.name)
+    # Room is left for suffixes such as ".f137.mp4.part-Frag1234.part".
+    assert len(os.fsencode(stem.name)) <= 200
+    assert "[abc123]" in stem.name
+
+
+def test_hostile_site_and_id_cannot_leave_the_root(tmp_path):
+    stem = safe_output_path(job(site="../../x", media_id="../../y"), tmp_path)
+    assert stem.parent.parent == tmp_path / "Video"
+    assert ".." not in stem.parent.name
+    assert "/" not in stem.name
+
+
+def test_very_long_id_still_fits_and_stays_distinct(tmp_path):
+    a = safe_output_path(job(media_id="z" * 500 + "a"), tmp_path)
+    b = safe_output_path(job(media_id="z" * 500 + "b"), tmp_path)
+    assert a != b
+    assert len(os.fsencode(a.name)) <= 200
+
+
+def test_same_title_different_id_does_not_collide(tmp_path):
+    assert safe_output_path(job(media_id="1"), tmp_path) != safe_output_path(job(media_id="2"), tmp_path)
+
+
+def test_unknown_size_is_allowed(tmp_path):
+    check_storage(tmp_path / "ZDM", None, "/")
+
+
+def test_size_that_leaves_under_two_gb_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(files, "free_bytes", lambda path: 5 * 1024**3)
+    check_storage(tmp_path, 3 * 1024**3, "/")
+    with pytest.raises(ZdmError) as error:
+        check_storage(tmp_path, 3 * 1024**3 + 1, "/")
+    assert error.value.code == "disk_full"
+
+
+def test_unmounted_drive_is_reported_and_nothing_is_created(tmp_path):
+    root = tmp_path / "ZDM"
+    with pytest.raises(ZdmError) as error:
+        check_storage(root, None, str(tmp_path))
+    assert error.value.code == "storage_missing"
+    assert not root.exists()
+
+
+def test_mount_point_of_missing_folder_is_its_nearest_mount():
+    assert files.mount_point_of("/proc/does/not/exist") == "/proc"
