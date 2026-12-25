@@ -1,4 +1,6 @@
-// Relays requests from pages to the desktop app through native messaging.
+// Relays requests from pages to the desktop app, and remembers the media each page has loaded.
+import { addRequest, classify, markStale, rankCandidates } from './lib/candidates.js';
+
 const HOST = 'id.zetryn.download_manager';
 const IDLE_MS = 30_000;
 const REQUEST_TIMEOUT_MS = 130_000;
@@ -45,8 +47,97 @@ function request(type, payload = {}) {
   });
 }
 
-/** Tries each page address in turn; only sites the engine knows accept one. */
-async function probe({ pages }) {
+// Chrome may stop this worker at any time, so what pages have loaded lives in session storage.
+// Changes run one after another, or two quick requests would overwrite each other.
+let changes = Promise.resolve();
+const frameKey = (tabId, frameId) => `media:${tabId}:${frameId}`;
+
+function change(work) {
+  changes = changes.then(work).catch((error) => console.warn('Media list:', error));
+  return changes;
+}
+
+async function mediaKeys(tabId) {
+  const all = await chrome.storage.session.get(null);
+  return Object.keys(all).filter((key) => key.startsWith(`media:${tabId}:`));
+}
+
+chrome.webRequest.onBeforeRequest.addListener(({ tabId, frameId, type }) => {
+  if (tabId < 0) return;
+  change(async () => chrome.storage.session.remove(type === 'main_frame' ? await mediaKeys(tabId) : frameKey(tabId, frameId)));
+}, { urls: ['<all_urls>'], types: ['main_frame', 'sub_frame'] });
+
+chrome.webRequest.onResponseStarted.addListener((details) => {
+  if (details.tabId < 0 || details.statusCode >= 400) return;
+  const header = (name) => details.responseHeaders?.find((h) => h.name.toLowerCase() === name)?.value ?? '';
+  const seen = {
+    url: details.url, contentType: header('content-type'), time: details.timeStamp,
+    size: Number(header('content-range').split('/')[1] || header('content-length')) || 0,
+  };
+  if (!classify(seen)) return;
+  const key = frameKey(details.tabId, details.frameId);
+  change(async () => {
+    const { [key]: list = [] } = await chrome.storage.session.get(key);
+    await chrome.storage.session.set({ [key]: addRequest(list, seen) });
+  });
+}, { urls: ['http://*/*', 'https://*/*'], types: ['xmlhttprequest', 'media', 'object', 'other'] }, ['responseHeaders']);
+
+chrome.tabs.onUpdated.addListener((tabId, info) => {
+  if (!info.url || info.status === 'loading') return;
+  const now = Date.now();
+  change(async () => {
+    for (const key of await mediaKeys(tabId)) {
+      const { [key]: list = [] } = await chrome.storage.session.get(key);
+      await chrome.storage.session.set({ [key]: markStale(list, now) });
+    }
+  });
+});
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  change(async () => chrome.storage.session.remove(await mediaKeys(tabId)));
+});
+
+async function candidatesFor({ tab, frameId }) {
+  await changes;
+  const own = frameKey(tab.id, frameId);
+  const { [own]: list = [] } = await chrome.storage.session.get(own);
+  if (rankCandidates(list).length) return rankCandidates(list);
+  const all = await chrome.storage.session.get(await mediaKeys(tab.id));
+  return rankCandidates(Object.values(all).flat());
+}
+
+/** Rebuilds the headers a media server may check. Cookies are never included. */
+function sourceFor(candidate, sender) {
+  const frame = new URL(sender.url.startsWith('http') ? sender.url : sender.tab.url);
+  const sameOrigin = new URL(candidate.url).origin === frame.origin;
+  const headers = { 'User-Agent': navigator.userAgent, Referer: sameOrigin ? frame.href : `${frame.origin}/` };
+  if (!sameOrigin) headers.Origin = frame.origin;
+  return { url: candidate.url, page_url: sender.tab.url, headers };
+}
+
+const describe = ({ url, kind, size }) => ({ url, kind, size, name: new URL(url).pathname.split('/').at(-1) });
+
+async function probeCandidates(list, others, sender) {
+  let last = failure('unsupported');
+  for (const candidate of list) {
+    const source = sourceFor(candidate, sender);
+    const reply = await request('probe', source);
+    if (reply.ok) {
+      const title = sender.tab.title || reply.payload.title;
+      return { ...reply, payload: { ...reply.payload, title }, source, others: others.filter((c) => c.url !== candidate.url).map(describe) };
+    }
+    last = reply;
+    if (['app_missing', 'drm'].includes(reply.error_code)) break;
+  }
+  return last;
+}
+
+/** Tries the page addresses first, because the engine knows many sites; then what the page has loaded. */
+async function probe({ pages, detect, choice }, sender) {
+  if (choice) {
+    const list = await candidatesFor(sender);
+    return probeCandidates(list.filter((c) => c.url === choice), list, sender);
+  }
   let last = failure('unsupported');
   for (const url of pages) {
     const source = { url, page_url: url, headers: {} };
@@ -55,7 +146,9 @@ async function probe({ pages }) {
     last = reply;
     if (reply.error_code !== 'unsupported') break;
   }
-  return last;
+  if (!detect || last.error_code === 'app_missing') return last;
+  const list = await candidatesFor(sender);
+  return list.length ? probeCandidates(list.slice(0, 3), list, sender) : last;
 }
 
 function enqueue({ source, video, format, replace }) {
@@ -71,10 +164,10 @@ const HANDLERS = {
   ping: () => request('ping'),
 };
 
-chrome.runtime.onMessage.addListener((message, _sender, respond) => {
+chrome.runtime.onMessage.addListener((message, sender, respond) => {
   const handler = HANDLERS[message?.type];
   if (!handler) return false;
-  handler(message).then(respond, (error) => respond(failure('unknown', String(error))));
+  handler(message, sender).then(respond, (error) => respond(failure('unknown', String(error))));
   return true;
 });
 

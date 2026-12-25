@@ -60,7 +60,7 @@ globalThis.ZDM ??= {};
   }
 
   ZDM.Overlay = class {
-    /** actions: probe(), enqueue(result, format, replace), open(jobId), show(), dismiss(), disableSite() */
+    /** actions: probe(choice), enqueue(result, format, replace), open(jobId), show(), dismiss(), disableSite() */
     constructor(actions) {
       this.actions = actions;
       this.video = null;
@@ -187,8 +187,8 @@ globalThis.ZDM ??= {};
       if (reply?.ok) then(reply); else this.fail(reply);
     }
 
-    openMenu() {
-      this.run('Membaca format…', () => this.actions.probe(), (reply) => {
+    openMenu(choice) {
+      this.run('Membaca format…', () => this.actions.probe(choice), (reply) => {
         if (reply.payload.existing) this.showExisting(reply); else this.showFormats(reply, false);
       });
     }
@@ -210,7 +210,13 @@ globalThis.ZDM ??= {};
         this.item('Terbaik', '', choose('best')),
         ...heights.filter(({ height }) => height >= 10).map(({ height, size }) => this.item(`${height}p`, sizeLabel(size), choose(String(height)))),
         this.item('Audio saja', '', choose('audio')),
+        ...(reply.others?.length ? [this.item('Video lain di halaman ini', `${reply.others.length}`, () => this.showOthers(reply))] : []),
         this.disableItem());
+    }
+
+    showOthers(reply) {
+      this.render(element('div', 'title', 'Pilih video'),
+        ...reply.others.map(({ url, name, kind, size }) => this.item(name.slice(0, 26) || kind, sizeLabel(size) || kind.toUpperCase(), () => this.openMenu(url))));
     }
 
     showQueued() {

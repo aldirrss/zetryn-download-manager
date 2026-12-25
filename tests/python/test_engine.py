@@ -219,4 +219,13 @@ def test_page_mode_refuses_lists_of_videos(tools, monkeypatch):
     with pytest.raises(ZdmError) as error:
         probe("https://site.example/@someone", {}, tools, page_only=True)
     assert error.value.code == "unsupported"
-    assert probe("https://site.example/x.m3u8", {}, tools).media_id == "1"
+    assert probe("https://site.example/x.m3u8", {}, tools).title == "x"
+
+
+def test_generic_streams_get_ids_that_differ_per_page(server, tools):
+    def media_id(page, query=""):
+        return probe(f"{server.url}/index.m3u8{query}", {}, tools, page_url=page).media_id
+
+    first = media_id("https://site.example/a#t=1", "?token=1")
+    assert first == media_id("https://site.example/a", "?token=2")
+    assert first != media_id("https://site.example/b")

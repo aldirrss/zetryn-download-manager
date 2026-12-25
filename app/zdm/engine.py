@@ -1,6 +1,7 @@
 """Runs yt-dlp and turns its output into a verified, playable file."""
 
 import contextlib
+import hashlib
 import json
 import os
 import re
@@ -123,6 +124,13 @@ def site_name(extractor: str, page_url: str) -> str:
     return next((name for prefix, name in SITE_NAMES.items() if key.startswith(prefix)), key)
 
 
+def _generic_id(url: str, page_url: str) -> str:
+    """Plain streams are often all called "index", so identify them by page and path."""
+    parts = urlsplit(url)
+    key = f"{page_url.split('#')[0]}|{parts.hostname}{parts.path}"
+    return hashlib.sha256(key.encode("utf-8", "replace")).hexdigest()[:12]
+
+
 def _last_error(text: str) -> str:
     lines = [line for line in text.splitlines() if line.strip()]
     errors = [line for line in lines if "ERROR" in line]
@@ -155,9 +163,10 @@ def probe(url: str, headers: dict, tools: Tools, page_url: str = "", page_only: 
         raise ZdmError(classify_error(result.stderr), _last_error(result.stderr))
     if info.get("is_live"):
         raise ZdmError(ErrorCode.UNSUPPORTED, "Live streams are not supported")
+    extractor = info.get("extractor_key") or "generic"
+    media_id = _generic_id(url, page_url) if extractor.lower() == "generic" else str(info.get("id") or "")
     return ProbeResult(
-        url=url, site=site_name(info.get("extractor_key") or "generic", page_url or url),
-        media_id=str(info.get("id") or ""), title=info.get("title") or "",
+        url=url, site=site_name(extractor, page_url or url), media_id=media_id, title=info.get("title") or "",
         thumbnail_url=info.get("thumbnail") or "", heights=list_heights(info.get("formats") or []))
 
 
