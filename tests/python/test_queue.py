@@ -1,0 +1,220 @@
+import sqlite3
+
+import pytest
+
+from zdm.files import safe_output_path
+from zdm.models import Job, State, ZdmError
+from zdm.queue import Queue
+from zdm.store import Store
+
+
+class FakeDownload:
+    def __init__(self, job, callbacks):
+        self.job, self.callbacks, self.running = job, callbacks, False
+
+    def start(self):
+        self.running = True
+
+    def stop(self):
+        self.running = False
+
+    def finish(self, path="/x.mp4"):
+        self.running = False
+        self.callbacks["on_finished"](path)
+
+    def fail(self, code="network"):
+        self.running = False
+        self.callbacks["on_failed"](ZdmError(code, "why"))
+
+
+class Bench:
+    def __init__(self, tmp_path, parallel=2):
+        self.db, self.root, self.downloads, self.deferred = tmp_path / "zdm.db", tmp_path / "ZDM", [], None
+        self.parallel = parallel
+        self.open()
+
+    def open(self):
+        self.queue = Queue(Store(self.db), self.make, max_parallel=self.parallel, output_root=str(self.root),
+                           dispatch=lambda f, *a: f(*a), run_async=self.run_async)
+
+    def run_async(self, work):
+        if self.deferred is None:
+            work()
+        else:
+            self.deferred.append(work)
+
+    def make(self, job, **callbacks):
+        download = FakeDownload(job, callbacks)
+        self.downloads.append(download)
+        return download
+
+    def add(self, name, **extra):
+        return self.queue.add(Job(source_url=f"https://e.com/{name}", site="s", media_id=name, title=name, **extra))
+
+    def running(self):
+        return [d.job.media_id for d in self.downloads if d.running]
+
+
+@pytest.fixture
+def bench(tmp_path):
+    return Bench(tmp_path)
+
+
+def test_limit_is_respected_and_next_job_starts(bench):
+    for name in "abcd":
+        bench.add(name)
+    assert bench.running() == ["a", "b"]
+    bench.downloads[0].finish()
+    assert bench.running() == ["b", "c"]
+    bench.downloads[1].fail()
+    assert bench.running() == ["c", "d"]
+
+
+def test_raising_the_limit_starts_waiting_jobs(bench):
+    for name in "abcd":
+        bench.add(name)
+    bench.queue.set_max_parallel(4)
+    assert bench.running() == list("abcd")
+
+
+def test_finished_job_records_path_and_time(bench):
+    job = bench.add("a")
+    bench.downloads[0].finish("/out/a.mp4")
+    assert (job.state, job.output_path, job.progress) == (State.DONE, "/out/a.mp4", 1)
+    assert job.finished_at
+
+
+def test_failed_job_can_be_retried(bench):
+    job = bench.add("a")
+    bench.downloads[0].fail("link_expired")
+    assert (job.state, job.error_code, job.error_detail) == (State.FAILED, "link_expired", "why")
+    bench.queue.resume(job.id)
+    assert (job.state, job.error_code) == (State.DOWNLOADING, "")
+
+
+def test_pause_and_resume(bench):
+    job = bench.add("a")
+    bench.queue.pause(job.id)
+    assert job.state == State.PAUSED and bench.running() == []
+    bench.queue.resume(job.id)
+    assert job.state == State.DOWNLOADING and bench.running() == ["a"]
+
+
+def test_invalid_changes_are_ignored(bench):
+    job = bench.add("a")
+    bench.queue.resume(job.id)
+    assert len(bench.downloads) == 1
+    bench.downloads[0].finish()
+    bench.queue.pause(job.id)
+    bench.queue.resume(job.id)
+    assert job.state == State.DONE and len(bench.downloads) == 1
+    bench.queue.pause("missing")
+
+
+def test_pause_while_processing_lets_it_finish(bench):
+    job = bench.add("a")
+    bench.downloads[0].callbacks["on_processing"]()
+    bench.queue.pause(job.id)
+    assert job.state == State.PROCESSING and bench.running() == ["a"]
+
+
+def test_resume_waits_until_the_old_process_has_stopped(bench):
+    job = bench.add("a")
+    bench.deferred = []
+    bench.queue.pause(job.id)
+    bench.queue.resume(job.id)
+    assert job.state == State.QUEUED and len(bench.downloads) == 1
+    bench.deferred.pop()()
+    assert job.state == State.DOWNLOADING and len(bench.downloads) == 2
+
+
+def test_late_callback_from_a_stopped_download_is_ignored(bench):
+    job = bench.add("a")
+    bench.queue.pause(job.id)
+    bench.downloads[0].finish()
+    assert job.state == State.PAUSED
+
+
+def test_pause_all(bench):
+    jobs = [bench.add(n) for n in "abc"]
+    bench.queue.pause_all()
+    assert {j.state for j in jobs} == {State.PAUSED} and bench.running() == []
+
+
+def test_interrupted_jobs_return_paused_after_restart(bench):
+    done = bench.add("a")
+    bench.downloads[0].finish()
+    for name in "bcd":
+        bench.add(name)
+    bench.downloads[1].callbacks["on_processing"]()
+    bench.open()
+    states = {j.media_id: j.state for j in bench.queue.jobs()}
+    assert states == {"a": State.DONE, "b": State.PAUSED, "c": State.PAUSED, "d": State.PAUSED}
+    assert bench.queue.get(done.id).output_path == "/x.mp4"
+
+
+def make_files(bench, job, suffix):
+    stem = safe_output_path(job, bench.root)
+    stem.parent.mkdir(parents=True, exist_ok=True)
+    file = stem.parent / (stem.name + suffix)
+    file.write_text("x")
+    return file
+
+
+def test_removing_a_finished_job_keeps_files_unless_asked(bench):
+    job = bench.add("a")
+    file = make_files(bench, job, ".mp4")
+    bench.downloads[0].finish(str(file))
+    bench.queue.remove(job.id)
+    assert file.exists() and bench.queue.jobs() == []
+    job = bench.add("a")
+    bench.downloads[1].finish(str(file))
+    bench.queue.remove(job.id, delete_files=True)
+    assert not file.exists()
+
+
+def test_removing_an_unfinished_job_stops_it_and_clears_partial_data(bench):
+    job = bench.add("a")
+    partial = make_files(bench, job, ".mp4.part")
+    bench.queue.remove(job.id)
+    assert bench.running() == [] and not partial.exists()
+    bench.open()
+    assert bench.queue.jobs() == []
+
+
+def test_existing_video_is_found_only_while_its_file_exists(bench):
+    job = bench.add("a")
+    file = make_files(bench, job, ".mp4")
+    assert bench.queue.find_existing(job) is job
+    bench.downloads[0].finish(str(file))
+    assert bench.queue.find_existing(Job(source_url="u", site="s", media_id="a")) is job
+    assert bench.queue.find_existing(Job(source_url="u", site="s", media_id="a", format_choice="audio")) is None
+    file.unlink()
+    assert bench.queue.find_existing(job) is None
+
+
+def test_adding_an_unfinished_video_again_replaces_the_old_attempt(bench):
+    old = bench.add("a")
+    partial = make_files(bench, old, ".mp4.part")
+    bench.downloads[0].fail()
+    new = bench.add("a", format_choice="480")
+    assert [j.id for j in bench.queue.jobs()] == [new.id] and not partial.exists()
+
+
+def test_listeners_hear_about_changes(bench):
+    heard = []
+    bench.queue.connect(lambda event, job: heard.append((event, job.state)))
+    job = bench.add("a")
+    bench.downloads[0].callbacks["on_progress"](0.5, 100.0)
+    bench.queue.remove(job.id)
+    assert heard[0] == ("added", State.QUEUED) and ("updated", State.DOWNLOADING) in heard
+    assert heard[-1][0] == "removed"
+
+
+def test_newer_database_is_not_opened(tmp_path):
+    path = tmp_path / "zdm.db"
+    Store(path).close()
+    with sqlite3.connect(path) as db:
+        db.execute("PRAGMA user_version = 99")
+    with pytest.raises(RuntimeError):
+        Store(path)

@@ -65,3 +65,34 @@ def test_unmounted_drive_is_reported_and_nothing_is_created(tmp_path):
 
 def test_mount_point_of_missing_folder_is_its_nearest_mount():
     assert files.mount_point_of("/proc/does/not/exist") == "/proc"
+
+
+def test_audio_and_video_of_one_source_have_separate_names(tmp_path):
+    audio = Job(source_url="u", site="tiktok", title="Hello", media_id="1", format_choice="audio")
+    video = Job(source_url="u", site="tiktok", title="Hello", media_id="1")
+    assert not safe_output_path(audio, tmp_path).name.startswith(safe_output_path(video, tmp_path).name)
+
+
+def test_delete_removes_only_this_jobs_files(tmp_path):
+    mine = Job(source_url="u", site="tiktok", title="A [x]*", media_id="1", output_root=str(tmp_path))
+    stem = safe_output_path(mine, tmp_path)
+    stem.parent.mkdir(parents=True)
+    own = [stem.parent / (stem.name + s) for s in (".mp4", ".en.vtt", ".info.json", ".f137.mp4.part")]
+    other = stem.parent / "A x [2].mp4"
+    for file in [*own, other]:
+        file.write_text("x")
+    files.delete_job_files(mine)
+    assert list(stem.parent.iterdir()) == [other]
+
+
+def test_delete_refuses_a_site_folder_linked_outside_the_root(tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    root = tmp_path / "ZDM"
+    (root / "Video").mkdir(parents=True)
+    (root / "Video" / "tiktok").symlink_to(outside)
+    mine = Job(source_url="u", site="tiktok", title="A", media_id="1", output_root=str(root))
+    victim = outside / "A [1].mp4"
+    victim.write_text("x")
+    files.delete_job_files(mine)
+    assert victim.exists()

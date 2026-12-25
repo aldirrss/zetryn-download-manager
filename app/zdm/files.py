@@ -37,6 +37,8 @@ def safe_output_path(job: Job, root: Path | str) -> Path:
     """Return the output path without its extension."""
     site = re.sub(r"[^a-z0-9.-]+", "-", job.site.lower()).strip(".-")[:60] or "other"
     suffix = f" [{_safe_id(job.media_id or job.source_url)}]"
+    if job.format_choice == "audio":
+        suffix = " (audio)" + suffix
     title = _truncate(_clean(job.title), MAX_STEM_BYTES - len(suffix)) or "video"
     return Path(root) / KIND_FOLDERS[job.kind] / site / (title + suffix)
 
@@ -61,3 +63,15 @@ def check_storage(root: Path | str, size: int | None, mount_point: str) -> None:
         raise ZdmError(ErrorCode.STORAGE_MISSING, f"{mount_point} is not mounted")
     if free_bytes(root) - (size or 0) < MIN_FREE_BYTES:
         raise ZdmError(ErrorCode.DISK_FULL, f"Less than 2 GB would remain on {mount_point}")
+
+
+def delete_job_files(job: Job) -> None:
+    """Delete everything this job wrote, partial data included."""
+    stem = safe_output_path(job, job.output_root)
+    root = Path(job.output_root).resolve()
+    folder = stem.parent.resolve()
+    if not folder.is_relative_to(root) or not folder.is_dir():
+        return
+    for file in list(folder.iterdir()):
+        if file.name.startswith(stem.name + ".") and (file.is_file() or file.is_symlink()):
+            file.unlink()

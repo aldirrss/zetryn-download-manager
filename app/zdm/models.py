@@ -53,6 +53,7 @@ class Job:
     progress: float | None = None
     speed: float | None = None
     output_path: str = ""
+    output_root: str = ""
     error_code: str = ""
     error_detail: str = ""
     id: str = field(default_factory=lambda: uuid.uuid4().hex)
