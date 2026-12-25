@@ -110,3 +110,11 @@ test('an X post is found from its feed entry, the post page, or the media viewer
   assert.equal(resolve('https://x.com/home', '<video></video>'), null);
   assert.equal(hasResolver('netflix.com'), false);
 });
+
+test('a video inside an X post never takes the address of the page around it', () => {
+  const page = 'https://x.com/NASA/status/999';
+  assert.equal(resolve(page, '<article><a href="/NASA/status/111">5h</a><a href="/i/broadcasts/2jP">LIVE</a><video></video></article>'),
+    'https://x.com/NASA/status/111');
+  assert.equal(resolve(page, '<article><a href="/NASA/status/999/analytics">1M views</a><video></video></article>'), 'https://x.com/NASA/status/999');
+  assert.equal(resolve(page, '<article><a href="/NASA">NASA</a><video></video></article>'), null);
+});

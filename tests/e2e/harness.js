@@ -69,18 +69,27 @@ export async function until(check, message, ms = 8000) {
   }
 }
 
-/** The shadow root is closed to pages, so tests click by position. */
-export async function clickButton(page) {
-  await overlay(page).waitFor({ state: 'attached' });
-  const box = await until(() => overlay(page).boundingBox(), 'button position');
-  await page.mouse.click(box.x + box.width - 80, box.y + 15);
+/** The shadow root is closed to pages, so tests click by position. Hovering opens a shrunken button. */
+export async function clickButton(page, target = overlay(page)) {
+  await target.waitFor({ state: 'attached' });
+  const small = await until(() => target.boundingBox(), 'button position');
+  await page.mouse.move(small.x + small.width - 20, small.y + 21);
+  const box = await until(async () => {
+    const found = await target.boundingBox();
+    return found?.width > 180 && found;
+  }, 'full button');
+  await page.mouse.click(box.x + box.width - 80, box.y + 21);
+}
+
+export async function openedMenu(target) {
+  return until(async () => {
+    const found = await target.boundingBox();
+    return found?.height > 180 && found;
+  }, 'open menu');
 }
 
 export async function clickItem(page, index) {
-  // Title is 30 px tall, each item 34 px, below a 34 px button and a 6 px gap.
-  const box = await until(async () => {
-    const found = await overlay(page).boundingBox();
-    return found && found.height > 150 && found;
-  }, 'open menu');
-  await page.mouse.click(box.x + box.width - 200, box.y + 34 + 6 + 6 + 30 + 34 * index + 17);
+  // Button 42, gap 10, heading 70, tabs 40, then rows of 40 px.
+  const box = await openedMenu(overlay(page));
+  await page.mouse.click(box.x + 60, box.y + 162 + 40 * index + 20);
 }

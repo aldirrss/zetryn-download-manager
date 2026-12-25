@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
-import { clickButton, clickItem, launch, openPage, overlay, until } from './harness.js';
+import { clickButton, clickItem, launch, openPage, openedMenu, overlay, until } from './harness.js';
 
 const clip = '<video src="/clip.webm" muted autoplay loop style="width:640px;height:360px;display:block"></video>';
 const card = (id) => `<article style="height:700px"><div id="xgwrapper-0-${id}">${clip}</div></article>`;
@@ -87,7 +87,7 @@ describe('button', { concurrency: 1 }, () => {
       await page.waitForTimeout(400);
       const before = browser.requests().length;
       // A closed root hides the button from the test too, so press where it must be.
-      await page.mouse.click(640 - 10 - 80, 10 + 15);
+      await page.mouse.click(640 - 12 - 80, 10 + 21);
       await until(() => browser.requests().length > before, 'probe from fullscreen', 3000);
     });
   }
@@ -103,25 +103,33 @@ describe('button', { concurrency: 1 }, () => {
     await page.goto('https://blog.example/');
     const button = page.frameLocator('iframe').locator('zdm-overlay');
     await button.waitFor({ state: 'attached' });
-    const box = await button.boundingBox();
-    await page.mouse.click(box.x + box.width - 80, box.y + 15);
-    const menu = await until(async () => { const b = await button.boundingBox(); return b?.height > 150 && b; }, 'menu');
-    await page.mouse.click(menu.x + 60, menu.y + menu.height - 20);
+    await clickButton(page, button);
+    const menu = await openedMenu(button);
+    await page.mouse.click(menu.x + menu.width - 60, menu.y + menu.height - 22);
     await until(async () => await button.count() === 0, 'button gone from the embed');
     const direct = await openPage(browser, 'https://www.youtube.com/watch?v=ccccccccccc', `<div id="movie_player">${clip}</div>`);
     await overlay(direct).waitFor({ state: 'attached', timeout: 4000 });
   });
 
-  test('dismissing hides the button for that video only', async () => {
-    const page = await openPage(browser, 'https://www.tiktok.com/explore', FEED);
+  test('the button shrinks to a circle that stays visible, and grows on hover', async () => {
+    const page = await openPage(browser, 'https://www.tiktok.com/@b/video/7720097933189827848', FEED);
+    await until(async () => (await overlay(page).boundingBox())?.width > 180, 'full button');
+    const circle = await until(async () => { const b = await overlay(page).boundingBox(); return b.width < 45 && b; }, 'circle', 5000);
+    await page.mouse.move(circle.x + 20, circle.y + 20);
+    await until(async () => (await overlay(page).boundingBox()).width > 180, 'full button on hover');
+  });
+
+  test('hiding tucks the button into the edge, also after a reload, and one click brings it back', async () => {
+    const page = await openPage(browser, 'https://tuck.example/', clip);
+    const box = await until(async () => { const b = await overlay(page).boundingBox(); return b?.width > 180 && b; }, 'button');
+    await page.mouse.click(box.x + box.width - 19, box.y + 21);
+    const tab = async () => { const b = await overlay(page).boundingBox(); return b && b.width < 30 && Math.abs(b.x + b.width - 640) < 2 && b; };
+    await until(tab, 'tab at the edge of the video');
+    await page.reload();
     await overlay(page).waitFor({ state: 'attached' });
-    const box = await until(() => overlay(page).boundingBox(), 'button');
-    await page.mouse.click(box.x + box.width - 14, box.y + 15);
-    // The neighbour may take over, but the dismissed video at the top must not.
-    await page.waitForTimeout(600);
-    await page.evaluate(() => { document.querySelectorAll('video')[1].remove(); });
-    await page.waitForTimeout(600);
-    assert.equal(await overlay(page).count(), 0);
+    const edge = await until(tab, 'tab after a reload');
+    await page.mouse.click(edge.x + 11, edge.y + 21);
+    await until(async () => (await overlay(page).boundingBox()).width > 180, 'full button again');
   });
 
   test('pages that were open during an extension update get a working button without a reload', async () => {

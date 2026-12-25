@@ -37,9 +37,10 @@ globalThis.ZDM ??= {};
   function x(video, location) {
     const POST = /^\/(\w+|i\/web)\/status\/\d+(\/video\/\d+)?/;
     const post = video.closest('article');
-    // The time of a post links to it; other links may lead to replies or quoted posts.
-    const own = post?.querySelector('a[href*="/status/"]:has(time)')?.getAttribute('href').match(POST)?.[0];
-    const page = own ?? location.pathname.match(POST)?.[0];
+    // The time of a post links to it. Some versions of the site do not mark it, but its link comes first.
+    const link = post?.querySelector('a[href*="/status/"]:has(time)') ?? post?.querySelector('a[href*="/status/"]');
+    // Without a link of its own the video may belong to any post on the page.
+    const page = (post ? link?.getAttribute('href') : location.pathname)?.match(POST)?.[0];
     if (!page) return null;
     const media = [...post?.querySelectorAll('[data-testid="tweetPhoto"]') ?? []].filter((m) => !m.closest('div[role="link"]'));
     const index = media.findIndex((m) => m.contains(video));

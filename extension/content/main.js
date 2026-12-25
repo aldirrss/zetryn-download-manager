@@ -7,7 +7,6 @@
 
   const SCAN_MS = 1000;
   const videos = new Set();
-  const dismissed = new WeakMap(); // video -> the address it was dismissed for
   let enabled = true;
   let frame = 0;
   let address = location.href;
@@ -22,7 +21,6 @@
   })();
 
   const resolve = (video) => ZDM.resolveVideoUrl(video, location);
-  const identity = (video) => resolve(video) ?? `${location.href} ${video.currentSrc}`;
   const known = ZDM.hasResolver(location.hostname);
 
   async function send(message) {
@@ -33,6 +31,13 @@
     } catch (error) {
       return { ok: false, error_code: runtime?.id ? 'unknown' : 'reloaded', message: String(error) };
     }
+  }
+
+  /** Adds this site to a stored list, or takes it off. */
+  async function remember(key, wanted) {
+    if (!runtime?.id) return;
+    const { [key]: sites = [] } = await chrome.storage.local.get(key);
+    await chrome.storage.local.set({ [key]: [...sites.filter((s) => s !== site), ...(wanted ? [site] : [])] });
   }
 
   const overlay = new ZDM.Overlay({
@@ -49,22 +54,17 @@
     open: (jobId) => send({ type: 'open', job_id: jobId, target: 'file' }),
     show: () => send({ type: 'show' }),
     login: () => send({ type: 'login' }),
-    dismiss() {
-      dismissed.set(overlay.video, identity(overlay.video));
-      update();
+    tuck(tucked) {
+      overlay.setTucked(tucked);
+      remember('tuckedSites', tucked);
     },
-    async disableSite() {
-      if (!runtime?.id) return;
-      const { disabledSites = [] } = await chrome.storage.local.get('disabledSites');
-      await chrome.storage.local.set({ disabledSites: [...new Set([...disabledSites, site])] });
-    },
+    disableSite: () => remember('disabledSites', true),
   });
 
   function choose() {
     if (!enabled) return null;
     for (const video of videos) if (!video.isConnected) videos.delete(video);
-    const candidates = [...videos].filter((video) => !(known && !resolve(video))
-      && !(dismissed.has(video) && dismissed.get(video) === identity(video)));
+    const candidates = [...videos].filter((video) => !known || resolve(video));
     return ZDM.pickVideo(candidates, { width: innerWidth, height: innerHeight });
   }
 
@@ -113,11 +113,15 @@
   scan();
   const scanning = setInterval(() => (runtime?.id ? scan() : clearInterval(scanning)), SCAN_MS);
   document.addEventListener('fullscreenchange', () => overlay.raise());
-  document.addEventListener('pointermove', () => overlay.video && overlay.wake(), { passive: true, capture: true });
 
-  const applySites = (sites = []) => { enabled = !sites.includes(site); };
-  chrome.storage.local.get('disabledSites').then(({ disabledSites }) => applySites(disabledSites));
+  const APPLY = {
+    disabledSites: (listed) => { enabled = !listed; },
+    tuckedSites: (listed) => overlay.setTucked(listed),
+  };
+  chrome.storage.local.get(Object.keys(APPLY)).then((stored) => {
+    for (const [key, apply] of Object.entries(APPLY)) if (stored[key]?.includes(site)) apply(true);
+  });
   chrome.storage.onChanged.addListener((changes) => {
-    if (changes.disabledSites) applySites(changes.disabledSites.newValue);
+    for (const [key, apply] of Object.entries(APPLY)) if (changes[key]) apply(Boolean(changes[key].newValue?.includes(site)));
   });
 })();
