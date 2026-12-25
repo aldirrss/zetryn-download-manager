@@ -78,10 +78,18 @@ export function rankCandidates(requests, playing = '') {
 
 const folder = (url) => url.origin + url.pathname.replace(/[^/]*$/, '');
 
-/** Variants sit under their master's folder, or load right after it from the same server. */
+/** The part of a host name its owner registered, good enough to compare two servers. */
+function owner({ hostname }) {
+  if (/^[\d.]+$|:/.test(hostname)) return hostname;
+  const labels = hostname.split('.');
+  const shared = labels.at(-1).length === 2 && /^(ac|co|com|edu|go|gov|my|net|or|org|web)$/.test(labels.at(-2));
+  return labels.slice(shared ? -3 : -2).join('.');
+}
+
+/** Variants sit under their master's folder, or load right after it from the same owner. */
 function related(a, b) {
   const [first, second] = [new URL(a.url), new URL(b.url)];
-  if (first.origin !== second.origin) return false;
+  if (owner(first) !== owner(second)) return false;
   return folder(first).startsWith(folder(second)) || folder(second).startsWith(folder(first))
     || Math.abs(a.time - b.time) < 3000;
 }

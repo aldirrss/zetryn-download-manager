@@ -51,7 +51,7 @@ def status(job: Job) -> str:
         State.DOWNLOADING: [percent or "Memulai…", f"{size_text(job.speed)}/dtk" if job.speed else ""],
         State.PROCESSING: ["Menyelesaikan…"],
         State.PAUSED: ["Dijeda", percent],
-        State.DONE: ["Selesai"],
+        State.DONE: ["Selesai", "Tanpa suara" if job.silent else ""],
         State.FAILED: [error_text(job.error_code)],
     }[job.state]
     return " · ".join(part for part in [job.site, *parts] if part)

@@ -23,11 +23,11 @@ def _in_thread(work: Callable) -> None:
 
 
 class Queue:
-    def __init__(self, store: Store, make_download: Callable, *, max_parallel: int, output_root: str,
+    def __init__(self, store: Store, make_download: Callable, *, max_parallel: int, output_root: str, mount_point: str = "",
                  dispatch: Callable, run_async: Callable = _in_thread):
         """dispatch(function, *args) must run the function on the queue's own thread."""
         self._store, self._make_download = store, make_download
-        self._max_parallel, self.output_root = max_parallel, output_root
+        self._max_parallel, self.output_root, self.mount_point = max_parallel, output_root, mount_point
         self._dispatch, self._run_async = dispatch, run_async
         self._listeners: list[Callable] = []
         # A job stays here until its process has really stopped, so it can never run twice.
@@ -88,7 +88,7 @@ class Queue:
 
     def add(self, job: Job) -> Job:
         """Queue a job. Earlier unfinished attempts go now; a finished video goes once this one succeeds."""
-        job.output_root = self.output_root
+        job.output_root, job.mount_point = self.output_root, self.mount_point
         for old in self._same_video(job):
             if old.state != State.DONE:
                 self.remove(old.id)
@@ -215,7 +215,8 @@ class Queue:
         job.state, job.speed = State.PROCESSING, None
         self._changed(job)
 
-    def _on_finished(self, job: Job, path: str) -> None:
+    def _on_finished(self, job: Job, path: str, silent: bool) -> None:
+        job.silent = silent
         job.state, job.output_path, job.progress, job.speed = State.DONE, path, 1.0, None
         discard_replaced(job)
         job.replaced_files = []

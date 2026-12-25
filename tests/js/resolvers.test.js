@@ -89,3 +89,10 @@ test('YouTube playlist and live embeds have no single video address', () => {
   assert.equal(resolve('https://www.youtube.com/embed/videoseries?list=PL1', '<video></video>'), null);
   assert.equal(resolve('https://www.youtube.com/embed/live_stream?channel=x', '<video></video>'), null);
 });
+
+test('on Shorts the button sits below the controls of the player', () => {
+  const { buttonOffset } = globalThis.ZDM;
+  assert.ok(buttonOffset(new URL('https://www.youtube.com/shorts/tCyzdDvpVnA')) > 50);
+  assert.equal(buttonOffset(new URL('https://www.youtube.com/watch?v=tCyzdDvpVnA')), 10);
+  assert.equal(buttonOffset(new URL('https://a.example/shorts/tCyzdDvpVnA')), 10);
+});

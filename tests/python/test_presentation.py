@@ -45,3 +45,8 @@ def test_every_error_code_has_its_own_text():
 
 def test_size_text():
     assert [size_text(n) for n in (None, 900_000, 13_000_000, 3_000_000_000)] == ["", "0,9 MB", "12 MB", "2,8 GB"]
+
+
+def test_video_without_sound_says_so():
+    assert status(job(State.DONE)) == "tiktok · Selesai"
+    assert status(job(State.DONE, silent=True)) == "tiktok · Selesai · Tanpa suara"

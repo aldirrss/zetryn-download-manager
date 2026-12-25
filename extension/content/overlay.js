@@ -22,6 +22,7 @@ globalThis.ZDM ??= {};
     .item { display: flex; justify-content: space-between; gap: 10px; width: 100%; padding: 8px;
       border-radius: 6px; background: none; text-align: left; }
     .item:hover { background: #2b303a; }
+    .item span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .item span + span { color: #98a1b0; white-space: nowrap; }
     .minor { color: #98a1b0; font-size: 12px; margin-top: 4px; border-top: 1px solid #ffffff1a; border-radius: 0; }
     .spin { width: 14px; height: 14px; margin: 8px; border: 2px solid #ffffff40; border-top-color: #fff;
@@ -119,7 +120,7 @@ globalThis.ZDM ??= {};
       if (!this.video) return;
       // Fullscreen makes everything outside its element unclickable, so move inside when possible.
       const full = document.fullscreenElement;
-      const parent = full && !(full instanceof HTMLVideoElement) ? full : document.documentElement;
+      const parent = full ? ZDM.innermost(full) : document.documentElement;
       parent.append(this.host);
       if (!this.host.matches(':popover-open')) this.host.showPopover();
     }
@@ -127,7 +128,7 @@ globalThis.ZDM ??= {};
     reposition() {
       const rect = this.video.getBoundingClientRect();
       const right = Math.max(8, document.documentElement.clientWidth - Math.min(rect.right, innerWidth) + 10);
-      const top = Math.max(8, rect.top + 10);
+      const top = Math.max(8, rect.top + ZDM.buttonOffset(location));
       const style = `${right}px ${top}px`;
       if (style === this.lastPosition) return;
       this.lastPosition = style;
@@ -202,7 +203,7 @@ globalThis.ZDM ??= {};
       this.render(element('div', 'title', reply.payload.title),
         element('div', 'text', done ? 'Video ini sudah pernah diunduh.' : 'Video ini sedang ada di antrean.'),
         ...(done ? [this.item('Putar', '', () => this.run('Membuka…', () => this.actions.open(jobId), () => this.closeMenu())),
-          this.item('Unduh ulang', 'file lama diganti jika berhasil', () => this.showFormats(reply, true))] : []),
+          this.item('Unduh ulang', 'mengganti yang lama', () => this.showFormats(reply, true))] : []),
         this.item('Buka ZDM', '', () => this.showApp()));
     }
 

@@ -36,8 +36,8 @@ class Run:
     def on_processing(self):
         self.processing = True
 
-    def on_finished(self, path):
-        self.path = Path(path)
+    def on_finished(self, path, silent):
+        self.path, self.silent = Path(path), silent
         self.ended.set()
 
     def on_failed(self, error):
@@ -234,3 +234,20 @@ def test_generic_streams_get_ids_that_differ_per_page(server, tools):
     first = media_id("https://site.example/a#t=1", "?token=1")
     assert first == media_id("https://site.example/a", "?token=2")
     assert first != media_id("https://site.example/b")
+
+
+def test_space_for_merging_is_counted():
+    direct = {"filesize": 100, "ext": "mp4", "protocol": "https"}
+    assert engine.space_needed([direct], 0) == 100
+    assert engine.space_needed([direct, {**direct, "ext": "m4a", "filesize": 20}], 0) == 240
+    assert engine.space_needed([{**direct, "protocol": "m3u8_native"}], 0) == 200
+    assert engine.space_needed([{**direct, "ext": "ts"}], 0) == 200
+    assert engine.space_needed([{**direct, "protocol": "m3u8_native"}], 80) == 120, "partial data is already on disk"
+    assert engine.space_needed([direct], 500) == 0
+    assert engine.space_needed([direct, {"ext": "m4a"}], 0) is None
+
+
+def test_missing_sound_is_reported(server, tools, root):
+    silent = Run(job(f"{server.url}/silent.mp4"), root, tools).wait()
+    assert silent.error is None and silent.silent
+    assert not Run(job(f"{server.url}/movie.mp4"), root / "other", tools).wait().silent

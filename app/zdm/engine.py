@@ -104,6 +104,17 @@ def _size(entry: dict) -> int | None:
     return int(size) if size else None
 
 
+def space_needed(formats: list[dict], written: int) -> int | None:
+    """Return the bytes still to be written, or None if the site does not tell the sizes."""
+    sizes = [_size(f) for f in formats]
+    if not sizes or not all(sizes):
+        return None
+    ready = (len(formats) == 1 and formats[0].get("ext") == "mp4"
+             and "m3u8" not in (formats[0].get("protocol") or ""))
+    # Merging and repackaging write a second copy before the first one is deleted.
+    return max(0, sum(sizes) * (1 if ready else 2) - written)
+
+
 def list_heights(formats: list[dict]) -> list[dict]:
     """Return available resolutions, highest first, with an estimated total size."""
     audio = max((_size(f) or 0 for f in formats
@@ -223,6 +234,7 @@ class Download:
         self.cookie_file = cookie_file
         self._process: subprocess.Popen | None = None
         self._stopped = False
+        self._silent = False
         self._lock = threading.Lock()
         self._thread = threading.Thread(target=self._run, daemon=True)
 
@@ -260,7 +272,7 @@ class Download:
                 self.on_failed(ZdmError(classify_error(str(error)), f"{type(error).__name__}: {error}"))
         else:
             if not self._stopped:
-                self.on_finished(str(path))
+                self.on_finished(str(path), self._silent)
 
     def _spawn(self, command: list[str]) -> subprocess.Popen:
         with self._lock:
@@ -311,9 +323,10 @@ class Download:
                     info = json.loads(info_path.read_text())
                     selected = info.get("requested_formats") or [info]
                     progress.expect(selected)
-                    sizes = [_size(f) for f in selected]
+                    written = sum(file.stat().st_size for file in stem.parent.iterdir()
+                                  if file.name.startswith(f"{stem.name}.") and file.is_file())
                     try:
-                        check_storage(self.root, sum(sizes) if all(sizes) else None, self.mount_point)
+                        check_storage(self.root, space_needed(selected, written), self.mount_point)
                     except ZdmError:
                         self._signal(process, signal.SIGINT)
                         process.wait()
@@ -362,6 +375,7 @@ class Download:
         if missing:
             path.unlink()
             raise ZdmError(ErrorCode.UNKNOWN, f"The downloaded file has no {' or '.join(missing)}")
+        self._silent = "audio" not in codecs
         if not audio_only:
             fits_mp4 = {codecs["video"], codecs.get("audio", "aac")} <= MP4_CODECS
             wanted = "mp4" if fits_mp4 else "matroska"

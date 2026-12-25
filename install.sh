@@ -55,5 +55,8 @@ update-desktop-database -q "$SHARE/applications" 2>/dev/null || true
 gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
   --method org.freedesktop.DBus.ReloadConfig >/dev/null 2>&1 || true
 
+if pgrep -u "$(id -u)" -f "[z]dm.main --gapplication-service|[z]dm.main$" >/dev/null; then
+  echo "ZDM is still running the previous version. Close its window; the update starts a minute later."
+fi
 echo "Installed. Load the extension folder at chrome://extensions:"
 echo "  $SOURCE/extension"

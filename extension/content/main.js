@@ -1,10 +1,20 @@
 // Connects detection, the button, and the background worker.
 (() => {
+  const SHADOW_SCAN_MS = 2000;
   const played = new Set();
   const dismissed = new WeakMap(); // video -> the address it was dismissed for
   let enabled = true;
   let frame = 0;
   let address = location.href;
+
+  // The owner means the site in the address bar, also when the player is embedded from elsewhere.
+  const site = (() => {
+    try {
+      return new URL([...location.ancestorOrigins].at(-1)).hostname || location.hostname;
+    } catch {
+      return location.hostname;
+    }
+  })();
 
   const resolve = (video) => ZDM.resolveVideoUrl(video, location);
   const identity = (video) => resolve(video) ?? `${location.href} ${video.currentSrc}`;
@@ -37,7 +47,7 @@
     async disableSite() {
       if (!chrome.runtime?.id) return;
       const { disabledSites = [] } = await chrome.storage.local.get('disabledSites');
-      await chrome.storage.local.set({ disabledSites: [...new Set([...disabledSites, location.hostname])] });
+      await chrome.storage.local.set({ disabledSites: [...new Set([...disabledSites, site])] });
     },
   });
 
@@ -76,12 +86,22 @@
   }
 
   // Media events do not bubble, but they can be captured.
-  document.addEventListener('playing', (event) => note(event.target), true);
-  for (const video of document.querySelectorAll('video')) if (!video.paused) note(video);
+  const watched = new WeakSet();
+  function watch(root) {
+    if (watched.has(root)) return;
+    watched.add(root);
+    root.addEventListener('playing', (event) => note(event.target), true);
+    for (const video of root.querySelectorAll('video')) if (!video.paused) note(video);
+  }
+  // They do not leave a shadow root either, and nothing announces a new one.
+  const watchShadows = () => document.hidden || ZDM.shadowRoots(document).forEach(watch);
+  watch(document);
+  watchShadows();
+  setInterval(watchShadows, SHADOW_SCAN_MS);
   document.addEventListener('fullscreenchange', () => overlay.raise());
   document.addEventListener('pointermove', () => overlay.video && overlay.wake(), { passive: true, capture: true });
 
-  const applySites = (sites = []) => { enabled = !sites.includes(location.hostname); };
+  const applySites = (sites = []) => { enabled = !sites.includes(site); };
   chrome.storage.local.get('disabledSites').then(({ disabledSites }) => applySites(disabledSites));
   chrome.storage.onChanged.addListener((changes) => {
     if (changes.disabledSites) applySites(changes.disabledSites.newValue);

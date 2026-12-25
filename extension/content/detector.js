@@ -11,6 +11,30 @@ globalThis.ZDM ??= {};
     return Math.max(0, width) * Math.max(0, height);
   }
 
+  // Chrome lets extensions look into closed shadow roots as well.
+  const shadowOf = (element) => globalThis.chrome?.dom?.openOrClosedShadowRoot(element) ?? null;
+
+  /** Shadow roots of custom elements, nested ones included. Players use those, and scanning all elements is slow. */
+  ZDM.shadowRoots = (root) => {
+    const found = [];
+    for (const element of root.querySelectorAll('*')) {
+      const shadow = element.localName.includes('-') && element.localName !== 'zdm-overlay' && shadowOf(element);
+      if (shadow) found.push(shadow, ...ZDM.shadowRoots(shadow));
+    }
+    return found;
+  };
+
+  /** The place inside a fullscreen element where an added button is drawn and clickable. */
+  ZDM.innermost = (full) => {
+    let place = full;
+    for (let shadow = shadowOf(place); shadow; shadow = shadowOf(place)) {
+      // Outside a shadow root only its host counts as fullscreen, and children of a host are not drawn.
+      if (!shadow.fullscreenElement) return shadow;
+      place = shadow.fullscreenElement;
+    }
+    return place instanceof HTMLVideoElement ? document.documentElement : place;
+  };
+
   ZDM.isEligible = (video, view) => {
     if (!video.isConnected) return false;
     const rect = video.getBoundingClientRect();

@@ -40,6 +40,10 @@ globalThis.ZDM ??= {};
   ];
   const find = (host) => RESOLVERS.find(([domain]) => isHost(host, domain))?.[1];
 
+  /** Distance from the top of the video. Shorts keeps its own controls in the corner where the button would go. */
+  ZDM.buttonOffset = ({ hostname, pathname }) => (
+    isHost(hostname, 'youtube.com') && pathname.startsWith('/shorts/') ? 72 : 10);
+
   ZDM.hasResolver = (host) => Boolean(find(host));
 
   /** Returns null when unsure: a wrong video is worse than none. */

@@ -28,7 +28,7 @@ Keep this folder: Chrome loads the extension from it.
 ## Update and uninstall
 
 - yt-dlp: **Pengaturan → Perbarui**. Do this first when a site stops working.
-- ZDM: update this folder, run `./install.sh` again (quit the app first), reload the extension at `chrome://extensions`.
+- ZDM: update this folder, run `./install.sh` again, close the ZDM window, reload the extension at `chrome://extensions`.
 - Remove: `./uninstall.sh`. Videos are kept.
 
 ## Limits
@@ -36,7 +36,6 @@ Keep this folder: Chrome loads the extension from it.
 - DRM-protected services (Netflix, Disney+ and similar) are refused, not worked around.
 - No live streams, playlists, or whole channels.
 - Players that build video in private script without a playlist are not detected.
-- Players inside a shadow DOM get no button.
 - When a site makes only the bare video element fullscreen, use the button outside fullscreen.
 - Many sites restrict downloading in their terms. Save only what you may.
 

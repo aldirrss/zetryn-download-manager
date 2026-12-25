@@ -66,6 +66,46 @@ describe('button', { concurrency: 1 }, () => {
     for (const page of pages) assert.equal(await overlay(page).count(), 0, page.url());
   });
 
+  for (const mode of ['open', 'closed']) {
+    test(`a player inside a ${mode} shadow DOM gets a button that also works in fullscreen`, async () => {
+      const page = await openPage(browser, `https://${mode}.example/`, `<my-player></my-player>
+        <button id="full" style="position:fixed;bottom:0;left:0;width:90px;height:40px">f</button>
+        <script>customElements.define('my-player', class extends HTMLElement { connectedCallback() {
+          const root = this.attachShadow({ mode: '${mode}' });
+          root.innerHTML = '<div>${clip}</div>';
+          full.onclick = () => root.querySelector('div').requestFullscreen();
+        } });</script>`);
+      await overlay(page).waitFor({ state: 'attached', timeout: 5000 });
+      await page.mouse.click(20, 690);
+      await until(() => page.evaluate(() => Boolean(document.fullscreenElement)), 'fullscreen');
+      await page.waitForTimeout(400);
+      const before = browser.requests().length;
+      // A closed root hides the button from the test too, so press where it must be.
+      await page.mouse.click(640 - 10 - 80, 10 + 15);
+      await until(() => browser.requests().length > before, 'probe from fullscreen', 3000);
+    });
+  }
+
+  test('turning the button off in an embed affects the page, not the embedded site', async () => {
+    const embed = 'https://www.youtube.com/embed/ccccccccccc';
+    const page = await browser.context.newPage();
+    await page.route('https://blog.example/**', (route) => route.fulfill({ contentType: 'text/html',
+      body: `<style>body{margin:0}</style><iframe src="${embed}" allow="autoplay" style="border:0;width:700px;height:500px"></iframe>` }));
+    await page.route('https://www.youtube.com/**', (route) => (route.request().url().endsWith('/clip.webm')
+      ? route.fulfill({ body: browser.clip, contentType: 'video/webm' })
+      : route.fulfill({ contentType: 'text/html', body: `<style>body{margin:0}</style>${clip}` })));
+    await page.goto('https://blog.example/');
+    const button = page.frameLocator('iframe').locator('zdm-overlay');
+    await button.waitFor({ state: 'attached' });
+    const box = await button.boundingBox();
+    await page.mouse.click(box.x + box.width - 80, box.y + 15);
+    const menu = await until(async () => { const b = await button.boundingBox(); return b?.height > 150 && b; }, 'menu');
+    await page.mouse.click(menu.x + 60, menu.y + menu.height - 20);
+    await until(async () => await button.count() === 0, 'button gone from the embed');
+    const direct = await openPage(browser, 'https://www.youtube.com/watch?v=ccccccccccc', `<div id="movie_player">${clip}</div>`);
+    await overlay(direct).waitFor({ state: 'attached', timeout: 4000 });
+  });
+
   test('dismissing hides the button for that video only', async () => {
     const page = await openPage(browser, 'https://www.tiktok.com/explore', FEED);
     await overlay(page).waitFor({ state: 'attached' });

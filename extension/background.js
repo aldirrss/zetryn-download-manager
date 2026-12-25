@@ -1,6 +1,7 @@
 // Relays requests from pages to the desktop app, and remembers the media each page has loaded.
 import { addRequest, classify, markStale, needsChoice, rankCandidates } from './lib/candidates.js';
 import { loginSiteFor, toNetscape } from './lib/cookies.js';
+import { fullTitle } from './lib/titles.js';
 
 const HOST = 'id.zetryn.download_manager';
 const IDLE_MS = 30_000;
@@ -118,7 +119,8 @@ function sourceFor(candidate, sender) {
   return { url: candidate.url, page_url: sender.tab.url, headers };
 }
 
-const describe = ({ url, kind, size }) => ({ url, kind, size, name: new URL(url).pathname.split('/').at(-1) });
+// The size of a playlist says nothing about its video.
+const describe = ({ url, kind, size }) => ({ url, kind, size: kind === 'file' ? size : 0, name: new URL(url).pathname.split('/').at(-1) });
 
 /** Returns { cookies } when the owner enabled login for this site, otherwise nothing. */
 async function loginFor(pageUrl) {
@@ -154,7 +156,10 @@ async function probe({ pages, detect, choice, playing }, sender) {
   for (const url of pages) {
     const source = { url, page_url: url, headers: {} };
     const reply = await request('probe', { ...source, page_only: true, ...await loginFor(url) });
-    if (reply.ok) return { ...reply, source };
+    if (reply.ok) {
+      const title = fullTitle(url, reply.payload.title, sender.tab.title);
+      return { ...reply, payload: { ...reply.payload, title }, source };
+    }
     last = reply;
     if (reply.error_code !== 'unsupported') break;
   }

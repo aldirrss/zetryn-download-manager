@@ -86,7 +86,7 @@ class SettingsDialog(Adw.PreferencesDialog):
             settings.output_root, settings.mount_point = folder, mount_point_of(folder)
             settings.save()
             # Existing jobs keep the folder they started in.
-            self._app.queue.output_root = folder
+            self._app.queue.output_root, self._app.queue.mount_point = folder, settings.mount_point
             self._folder.set_subtitle(folder)
 
         dialog.select_folder(self.get_root(), None, chosen)

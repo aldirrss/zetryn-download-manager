@@ -89,3 +89,12 @@ test('unrelated streams need a choice, variants of one stream do not', () => {
   assert.equal(needsChoice(rankCandidates(files)), true);
   assert.equal(needsChoice(rankCandidates(files, files[0].url)), false);
 });
+
+test('variants on another subdomain belong to their master, streams of other sites do not', () => {
+  const at = (url, time) => seen(url, 'application/vnd.apple.mpegurl', { time });
+  const master = at('https://stream.mux.com/abc.m3u8', 1000);
+  assert.equal(needsChoice(rankCandidates([master, at('https://manifest-x.fastly.mux.com/q/rendition.m3u8', 1900)])), false);
+  assert.equal(needsChoice(rankCandidates([master, at('https://ads.example/rendition.m3u8', 1900)])), true);
+  assert.equal(needsChoice(rankCandidates([at('https://a.co.id/1.m3u8', 1000), at('https://b.co.id/2.m3u8', 1900)])), true);
+  assert.equal(needsChoice(rankCandidates([at('https://10.0.0.1/1.m3u8', 1000), at('https://20.1.0.1/2.m3u8', 1900)])), true);
+});

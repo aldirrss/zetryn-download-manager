@@ -48,7 +48,8 @@ class Application(Adw.Application):
         Adw.Application.do_startup(self)
         self.queue = Queue(Store(DATA_DIR / "zdm.db"), self._make_download,
                            max_parallel=self.settings.max_parallel,
-                           output_root=self.settings.output_root, dispatch=on_main_thread)
+                           output_root=self.settings.output_root,
+                           mount_point=self.settings.mount_point, dispatch=on_main_thread)
         self.cookies.sweep(self.queue.jobs())
         self.queue.connect(self.cookies.on_job)
         self.queue.connect(self._on_job_changed)
@@ -94,7 +95,7 @@ class Application(Adw.Application):
                                 cookie_file=cookie_file)
 
     def _make_download(self, job: Job, **callbacks):
-        return engine.Download(job, job.output_root, self.settings.mount_point, find_tools,
+        return engine.Download(job, job.output_root, job.mount_point or self.settings.mount_point, find_tools,
                                cookie_file=lambda: self.cookies.require(job), **callbacks)
 
     def _on_job_changed(self, event: str, job: Job) -> None:

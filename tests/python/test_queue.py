@@ -18,9 +18,9 @@ class FakeDownload:
     def stop(self):
         self.running = False
 
-    def finish(self, path="/x.mp4"):
+    def finish(self, path="/x.mp4", silent=False):
         self.running = False
-        self.callbacks["on_finished"](path)
+        self.callbacks["on_finished"](path, silent)
 
     def fail(self, code="network"):
         self.running = False
@@ -35,7 +35,7 @@ class Bench:
 
     def open(self):
         self.queue = Queue(Store(self.db), self.make, max_parallel=self.parallel, output_root=str(self.root),
-                           dispatch=lambda f, *a: f(*a), run_async=self.run_async)
+                           dispatch=lambda f, *a: f(*a), run_async=self.run_async, mount_point="/old")
 
     def run_async(self, work):
         if self.deferred is None:
@@ -305,3 +305,16 @@ def test_slot_is_freed_and_reported_after_a_stop(bench, monkeypatch):
     with pytest.raises(ZeroDivisionError):
         bench.queue.remove(job.id)
     assert heard[-1] == ("gone", False)
+
+
+def test_job_remembers_its_drive_when_the_folder_setting_changes(bench):
+    job = bench.add("a")
+    bench.queue.output_root, bench.queue.mount_point = "/new/ZDM", "/new"
+    assert job.mount_point == "/old" and bench.add("b").mount_point == "/new"
+
+
+def test_finished_job_remembers_missing_sound(bench):
+    bench.add("a")
+    bench.downloads[0].finish(silent=True)
+    bench.open()
+    assert bench.queue.jobs()[0].silent
