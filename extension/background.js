@@ -1,5 +1,5 @@
 // Relays requests from pages to the desktop app, and remembers the media each page has loaded.
-import { addRequest, classify, markStale, rankCandidates } from './lib/candidates.js';
+import { addRequest, classify, markStale, needsChoice, rankCandidates } from './lib/candidates.js';
 import { loginSiteFor, toNetscape } from './lib/cookies.js';
 
 const HOST = 'id.zetryn.download_manager';
@@ -84,7 +84,8 @@ chrome.webRequest.onResponseStarted.addListener((details) => {
 }, { urls: ['http://*/*', 'https://*/*'], types: ['xmlhttprequest', 'media', 'object', 'other'] }, ['responseHeaders']);
 
 chrome.tabs.onUpdated.addListener((tabId, info) => {
-  if (!info.url || info.status === 'loading') return;
+  // Chrome reports an in-page navigation as "loading" too. Real ones have already cleared the list.
+  if (!info.url) return;
   const now = Date.now();
   change(async () => {
     for (const key of await mediaKeys(tabId)) {
@@ -98,11 +99,12 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   change(async () => chrome.storage.session.remove(await mediaKeys(tabId)));
 });
 
-async function candidatesFor({ tab, frameId }) {
+async function candidatesFor({ tab, frameId }, playing) {
   await changes;
   const own = frameKey(tab.id, frameId);
   const { [own]: list = [] } = await chrome.storage.session.get(own);
-  if (rankCandidates(list).length) return rankCandidates(list);
+  const ranked = rankCandidates(list, playing);
+  if (ranked.length) return ranked;
   const all = await chrome.storage.session.get(await mediaKeys(tab.id));
   return rankCandidates(Object.values(all).flat());
 }
@@ -143,9 +145,9 @@ async function probeCandidates(list, others, sender) {
 }
 
 /** Tries the page addresses first, because the engine knows many sites; then what the page has loaded. */
-async function probe({ pages, detect, choice }, sender) {
+async function probe({ pages, detect, choice, playing }, sender) {
   if (choice) {
-    const list = await candidatesFor(sender);
+    const list = await candidatesFor(sender, playing);
     return probeCandidates(list.filter((c) => c.url === choice), list, sender);
   }
   let last = failure('unsupported');
@@ -157,12 +159,16 @@ async function probe({ pages, detect, choice }, sender) {
     if (reply.error_code !== 'unsupported') break;
   }
   if (!detect || last.error_code === 'app_missing') return last;
-  const list = await candidatesFor(sender);
+  const list = await candidatesFor(sender, playing);
+  if (needsChoice(list)) return { ok: true, choose: list.map(describe) };
   return list.length ? probeCandidates(list.slice(0, 3), list, sender) : last;
 }
 
 async function enqueue({ source, video, format, replace }) {
-  const { site, media_id, title, thumbnail_url } = video;
+  const { site, media_id } = video;
+  // The app refuses longer values, and neither matters enough to lose the download over.
+  const title = video.title.slice(0, 1900);
+  const thumbnail_url = video.thumbnail_url.length > 8000 ? '' : video.thumbnail_url;
   return request('enqueue', { ...source, site, media_id, title, thumbnail_url, format, replace, ...await loginFor(source.page_url) });
 }
 

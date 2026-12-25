@@ -60,3 +60,11 @@ def test_temporary_cookies_vanish_even_after_an_error(jar):
     assert list(jar.folder.iterdir()) == []
     with jar.temporary(None) as path:
         assert path is None
+
+
+def test_cookies_rewritten_by_a_stopping_process_are_deleted_again(jar):
+    job = Job(source_url="u", uses_login=True, state=State.DOWNLOADING)
+    jar.on_job("removed", job)
+    path = jar.save(job.id, TEXT)
+    jar.on_job("gone", job)
+    assert not path.exists()

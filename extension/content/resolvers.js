@@ -14,7 +14,7 @@ globalThis.ZDM ??= {};
   }
 
   function youtube(video, location) {
-    const watch = (id) => (/^[\w-]{11}$/.test(id ?? '') ? `https://www.youtube.com/watch?v=${id}` : null);
+    const watch = (id) => (/^(?!videoseries$|live_stream$)[\w-]{11}$/.test(id ?? '') ? `https://www.youtube.com/watch?v=${id}` : null);
     if (video.closest('#inline-preview-player, ytd-video-preview')) return null;
     const [, kind, id] = location.pathname.match(/^\/(shorts|embed|live)\/([\w-]{11})/) ?? [];
     if (kind === 'shorts') return video.closest('#shorts-player') ? `https://www.youtube.com/shorts/${id}` : null;

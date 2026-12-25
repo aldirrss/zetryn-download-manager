@@ -96,3 +96,18 @@ def test_delete_refuses_a_site_folder_linked_outside_the_root(tmp_path):
     victim.write_text("x")
     files.delete_job_files(mine)
     assert victim.exists()
+
+
+def test_title_cannot_expand_environment_variables(tmp_path):
+    assert "$" not in safe_output_path(job("What is $HOME in ${SHELL}"), tmp_path).name
+
+
+def test_finished_and_partial_files_are_told_apart(tmp_path):
+    mine = Job(source_url="u", site="s", title="A", media_id="1", output_root=str(tmp_path))
+    stem = safe_output_path(mine, tmp_path)
+    stem.parent.mkdir(parents=True)
+    finished = [".mp4", ".en.vtt", ".info.json"]
+    partial = [".mp4.part", ".mp4.ytdl", ".mp4.part-Frag3", ".f137.mp4", ".zdm-tmp.mp4", ".f251.webm.part"]
+    for suffix in finished + partial:
+        (stem.parent / (stem.name + suffix)).write_text("x")
+    assert sorted(p.name for p in files.finished_files(mine)) == sorted(stem.name + s for s in finished)

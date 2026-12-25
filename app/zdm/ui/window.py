@@ -66,6 +66,8 @@ class Window(Adw.ApplicationWindow):
         return False
 
     def _on_change(self, event: str, job: Job) -> None:
+        if event == "gone":
+            return
         if event == "removed":
             self._take(job.id)
             thumbnails.forget(job)

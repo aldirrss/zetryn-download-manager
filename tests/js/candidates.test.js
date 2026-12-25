@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addRequest, classify, markStale, rankCandidates } from '../../extension/lib/candidates.js';
+import { addRequest, classify, markStale, needsChoice, rankCandidates } from '../../extension/lib/candidates.js';
 
 let clock = 0;
 const seen = (url, contentType = '', extra = {}) => ({ url, contentType, size: 0, time: (clock += 100), ...extra });
@@ -70,4 +70,22 @@ test('streams from before an in-page navigation rank last', () => {
   const fresh = seen('https://a.example/new/x.m3u8');
   assert.deepEqual(urls([...old, fresh]), [fresh.url, 'https://a.example/old/master.m3u8']);
   assert.equal(markStale([seen('https://a.example/just.m3u8')], clock + 100)[0].stale, undefined);
+});
+
+test('the address the clicked video plays from comes first and is never dropped', () => {
+  const clips = [1, 2, 3].map((n) => seen(`https://a.example/clip${n}.mp4`, 'video/mp4', { size: n }));
+  assert.equal(rankCandidates(clips, clips[0].url)[0].url, clips[0].url);
+  assert.equal(rankCandidates([], 'https://a.example/x?id=1')[0].url, 'https://a.example/x?id=1');
+  assert.deepEqual(rankCandidates([], 'blob:https://a.example/1'), []);
+});
+
+test('unrelated streams need a choice, variants of one stream do not', () => {
+  const one = [seen('https://a.example/v1/master.m3u8'), seen('https://a.example/v1/720/index.m3u8')];
+  assert.equal(needsChoice(rankCandidates(one)), false);
+  const later = seen('https://a.example/v2/master.m3u8', '', { time: clock += 9000 });
+  assert.equal(needsChoice(rankCandidates([...one, later])), true);
+  assert.equal(needsChoice(rankCandidates([...markStale(one, clock + 9000), later])), false);
+  const files = [seen('https://a.example/a.mp4'), seen('https://a.example/b.mp4')];
+  assert.equal(needsChoice(rankCandidates(files)), true);
+  assert.equal(needsChoice(rankCandidates(files, files[0].url)), false);
 });

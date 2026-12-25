@@ -22,6 +22,9 @@ rm -rf "${DATA:?}/app" "${DATA:?}/app.new" "${DATA:?}/bin" "${DATA:?}/engine" "$
   "${DATA:?}/engines" "${DATA:?}/thumbnails"
 rm -f "${DATA:?}/zdm.db" "${DATA:?}/zdm.db-wal" "${DATA:?}/zdm.db-shm" "${DATA:?}/app.log" \
   "${DATA:?}/bridge.log" "${CONFIG:?}/settings.json" "${CONFIG:?}/settings.json.bad" "${CONFIG:?}/settings.json.tmp"
+if [ -n "${XDG_RUNTIME_DIR:-}" ]; then
+  rm -f "${XDG_RUNTIME_DIR:?}"/zdm/*.cookies
+fi
 rmdir "$DATA" "$CONFIG" 2>/dev/null || true
 update-desktop-database -q "$SHARE/applications" 2>/dev/null || true
 

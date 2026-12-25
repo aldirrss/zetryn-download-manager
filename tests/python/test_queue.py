@@ -208,7 +208,7 @@ def test_listeners_hear_about_changes(bench):
     bench.downloads[0].callbacks["on_progress"](0.5, 100.0)
     bench.queue.remove(job.id)
     assert heard[0] == ("added", State.QUEUED) and ("updated", State.DOWNLOADING) in heard
-    assert heard[-1][0] == "removed"
+    assert [event for event, _ in heard[-2:]] == ["removed", "gone"]
 
 
 def test_newer_database_is_not_opened(tmp_path):
@@ -218,3 +218,90 @@ def test_newer_database_is_not_opened(tmp_path):
         db.execute("PRAGMA user_version = 99")
     with pytest.raises(RuntimeError):
         Store(path)
+
+
+def test_new_download_waits_for_a_cancelled_one_to_clean_up(bench):
+    old = bench.add("a")
+    partial = make_files(bench, old, ".mp4.part")
+    bench.deferred = []
+    bench.queue.remove(old.id)
+    new = bench.add("a")
+    bench.queue.set_max_parallel(5)
+    assert new.state == State.QUEUED and bench.running() == ["a"]
+    bench.deferred.pop()()
+    assert not partial.exists() and new.state == State.DOWNLOADING
+    assert bench.downloads[1].job is new
+
+
+def test_same_choice_again_continues_an_unfinished_job(bench):
+    old = bench.add("a")
+    partial = make_files(bench, old, ".mp4.part")
+    bench.downloads[0].fail("link_expired")
+    fresh = Job(source_url="https://e.com/new-link", site="s", media_id="a", title="renamed", uses_login=True)
+    assert bench.queue.find_resumable(fresh) is old
+    bench.queue.renew(old, fresh)
+    assert (old.source_url, old.title, old.uses_login) == ("https://e.com/new-link", "a", True)
+    assert partial.exists() and old.state == State.DOWNLOADING and len(bench.queue.jobs()) == 1
+    other = Job(source_url="u", site="s", media_id="a", format_choice="480")
+    assert bench.queue.find_resumable(other) is None
+
+
+def finished(bench):
+    old = bench.add("a")
+    file = make_files(bench, old, ".mp4")
+    file.write_text("old")
+    bench.downloads[-1].finish(str(file))
+    return old, file
+
+
+def test_old_video_survives_a_failed_replacement(bench):
+    old, file = finished(bench)
+    new = bench.add("a", format_choice="480")
+    assert not file.exists(), "yt-dlp would skip a download whose file exists"
+    make_files(bench, new, ".mp4.part")
+    bench.downloads[-1].fail()
+    assert file.read_text() == "old" and bench.queue.get(old.id) is old
+    bench.queue.remove(new.id)
+    assert file.read_text() == "old" and [p.name for p in file.parent.iterdir()] == [file.name]
+
+
+def test_old_video_survives_a_cancelled_replacement(bench):
+    _, file = finished(bench)
+    new = bench.add("a")
+    make_files(bench, new, ".mp4.part")
+    bench.queue.remove(new.id)
+    assert file.read_text() == "old" and [p.name for p in file.parent.iterdir()] == [file.name]
+
+
+def test_old_video_goes_once_the_replacement_is_done(bench):
+    old, file = finished(bench)
+    new = bench.add("a")
+    bench.queue.pause(new.id)
+    bench.queue.resume(new.id)
+    file.write_text("new")
+    bench.downloads[-1].finish(str(file))
+    assert file.read_text() == "new" and bench.queue.jobs() == [new]
+    assert [p.name for p in file.parent.iterdir()] == [file.name]
+
+
+def test_leftover_file_without_a_job_is_not_mistaken_for_the_download(bench):
+    old, file = finished(bench)
+    bench.queue.remove(old.id)
+    assert file.exists()
+    bench.add("a")
+    assert not file.exists()
+    bench.downloads[-1].fail()
+    assert file.read_text() == "old"
+
+
+def test_slot_is_freed_and_reported_after_a_stop(bench, monkeypatch):
+    heard = []
+    job = bench.add("a")
+    bench.queue.connect(lambda event, job: heard.append((event, bench.queue.busy)))
+    bench.queue.pause(job.id)
+    assert heard[-1] == ("updated", False)
+    bench.queue.resume(job.id)
+    monkeypatch.setattr("zdm.queue.delete_job_files", lambda job: 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        bench.queue.remove(job.id)
+    assert heard[-1] == ("gone", False)

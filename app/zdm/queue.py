@@ -5,7 +5,13 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from .files import delete_job_files
+from .files import (
+    delete_job_files,
+    discard_replaced,
+    finished_files,
+    restore_replaced,
+    set_aside_replaced,
+)
 from .models import Job, State, ZdmError
 from .store import Store
 
@@ -26,6 +32,8 @@ class Queue:
         self._listeners: list[Callable] = []
         # A job stays here until its process has really stopped, so it can never run twice.
         self._active: dict[str, object] = {}
+        # Removed jobs whose process is still stopping and whose files are not yet deleted.
+        self._leaving: dict[str, Job] = {}
         self._jobs = {job.id: job for job in store.all()}
         for job in self._jobs.values():
             if job.state in UNFINISHED:
@@ -33,7 +41,10 @@ class Queue:
                 store.save(job)
 
     def connect(self, listener: Callable) -> None:
-        """listener(event, job), where event is "added", "updated", or "removed"."""
+        """listener(event, job), where event is "added", "updated", or "removed".
+
+        "gone" follows "removed" once the process of a running job has ended.
+        """
         self._listeners.append(listener)
 
     def disconnect(self, listener: Callable) -> None:
@@ -56,23 +67,42 @@ class Queue:
                 return job
         return None
 
+    @staticmethod
+    def _video_key(job: Job) -> tuple:
+        return job.site, job.media_id, job.format_choice == "audio"
+
     def _same_video(self, wanted: Job) -> list[Job]:
-        audio = wanted.format_choice == "audio"
-        return [job for job in self._jobs.values()
-                if (job.site, job.media_id) == (wanted.site, wanted.media_id)
-                and (job.format_choice == "audio") == audio]
+        return [job for job in self._jobs.values() if self._video_key(job) == self._video_key(wanted)]
+
+    def find_resumable(self, wanted: Job) -> Job | None:
+        """Return an unfinished job for the same video in the same quality."""
+        return next((job for job in self._same_video(wanted) if job.format_choice == wanted.format_choice
+                     and job.state in (State.PAUSED, State.FAILED)), None)
+
+    def renew(self, job: Job, fresh: Job) -> None:
+        """Continue an unfinished job with a new link and login, keeping its partial data."""
+        # The title stays, because the partial files are named after it.
+        job.source_url, job.page_url = fresh.source_url, fresh.page_url
+        job.request_headers, job.uses_login = fresh.request_headers, fresh.uses_login
+        self.resume(job.id)
 
     def add(self, job: Job) -> Job:
-        """Queue a job, replacing any earlier attempt at the same video."""
-        for old in self._same_video(job):
-            if old.id in self._active:
-                return old
-            self.remove(old.id, delete_files=True)
+        """Queue a job. Earlier unfinished attempts go now; a finished video goes once this one succeeds."""
         job.output_root = self.output_root
+        for old in self._same_video(job):
+            if old.state != State.DONE:
+                self.remove(old.id)
+        keep = [file for old in [*self._same_video(job), job] for file in finished_files(old)]
+        job.replaced_files = sorted({str(file) for file in keep})
+        if not self._is_leaving(job):
+            delete_job_files(job)  # Partial data without a job may be of another quality.
         self._jobs[job.id] = job
         self._changed(job, "added")
         self._pump()
         return job
+
+    def _is_leaving(self, job: Job) -> bool:
+        return any(self._video_key(old) == self._video_key(job) for old in self._leaving.values())
 
     def pause(self, job_id: str) -> None:
         job = self._jobs.get(job_id)
@@ -106,12 +136,21 @@ class Queue:
             return
         self._store.delete(job_id)
         self._notify("removed", job)
-        # Partial data is useless without its job, and would confuse a later download.
-        clean = (lambda: delete_job_files(job)) if delete_files or job.state != State.DONE else (lambda: None)
+        clean = self._cleaner(job, delete_files)
         if job_id in self._active:
+            self._leaving[job_id] = job
             self._stop(job_id, clean)
         else:
             clean()
+
+    @staticmethod
+    def _cleaner(job: Job, delete_files: bool) -> Callable:
+        def clean():
+            # Partial data is useless without its job, and would confuse a later download.
+            if delete_files or job.state != State.DONE:
+                delete_job_files(job)
+            restore_replaced(job)
+        return clean
 
     def set_max_parallel(self, count: int) -> None:
         self._max_parallel = count
@@ -121,22 +160,29 @@ class Queue:
         download = self._active[job_id]
 
         def work():
-            download.stop()
-            then()
-            self._dispatch(self._stopped, job_id, download)
+            try:
+                download.stop()
+                then()
+            finally:
+                self._dispatch(self._stopped, job_id, download)
 
         self._run_async(work)
 
     def _stopped(self, job_id: str, download) -> None:
         if self._active.get(job_id) is download:
             del self._active[job_id]
+        gone = self._leaving.pop(job_id, None)
         self._pump()
+        if gone:
+            self._notify("gone", gone)
+        elif job_id in self._jobs:
+            self._notify("updated", self._jobs[job_id])
 
     def _pump(self) -> None:
         for job in self.jobs():
             if len(self._active) >= self._max_parallel:
                 return
-            if job.state == State.QUEUED and job.id not in self._active:
+            if job.state == State.QUEUED and job.id not in self._active and not self._is_leaving(job):
                 self._start(job)
 
     def _start(self, job: Job) -> None:
@@ -157,6 +203,7 @@ class Queue:
             on_finished=guarded(self._on_finished, running),
             on_failed=guarded(self._on_failed, running))
         self._active[job.id] = download
+        set_aside_replaced(job)
         self._changed(job)
         download.start()
 
@@ -170,11 +217,17 @@ class Queue:
 
     def _on_finished(self, job: Job, path: str) -> None:
         job.state, job.output_path, job.progress, job.speed = State.DONE, path, 1.0, None
+        discard_replaced(job)
+        job.replaced_files = []
+        for old in self._same_video(job):
+            if old is not job and old.state == State.DONE:
+                self.remove(old.id)
         self._ended(job)
 
     def _on_failed(self, job: Job, error: ZdmError) -> None:
         job.state, job.speed = State.FAILED, None
         job.error_code, job.error_detail = str(error.code), error.detail
+        restore_replaced(job)
         self._ended(job)
 
     def _ended(self, job: Job) -> None:

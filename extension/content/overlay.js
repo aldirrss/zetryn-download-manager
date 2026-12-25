@@ -191,7 +191,8 @@ globalThis.ZDM ??= {};
 
     openMenu(choice) {
       this.run('Membaca format…', () => this.actions.probe(choice), (reply) => {
-        if (reply.payload.existing) this.showExisting(reply); else this.showFormats(reply, false);
+        if (reply.choose) this.showOthers(reply.choose);
+        else if (reply.payload.existing) this.showExisting(reply); else this.showFormats(reply, false);
       });
     }
 
@@ -201,29 +202,29 @@ globalThis.ZDM ??= {};
       this.render(element('div', 'title', reply.payload.title),
         element('div', 'text', done ? 'Video ini sudah pernah diunduh.' : 'Video ini sedang ada di antrean.'),
         ...(done ? [this.item('Putar', '', () => this.run('Membuka…', () => this.actions.open(jobId), () => this.closeMenu())),
-          this.item('Unduh ulang', 'mengganti file lama', () => this.showFormats(reply, true))] : []),
+          this.item('Unduh ulang', 'file lama diganti jika berhasil', () => this.showFormats(reply, true))] : []),
         this.item('Buka ZDM', '', () => this.showApp()));
     }
 
     showFormats(reply, replace) {
       const { title, heights } = reply.payload;
-      const choose = (format) => () => this.run('Menambahkan…', () => this.actions.enqueue(reply, format, replace), () => this.showQueued());
+      const choose = (format) => () => this.run('Menambahkan…', () => this.actions.enqueue(reply, format, replace), (added) => this.showQueued(added.payload?.existing));
       this.render(element('div', 'title', title),
         this.item('Terbaik', '', choose('best')),
         ...heights.filter(({ height }) => height >= 10).map(({ height, size }) => this.item(`${height}p`, sizeLabel(size), choose(String(height)))),
         this.item('Audio saja', '', choose('audio')),
-        ...(reply.others?.length ? [this.item('Video lain di halaman ini', `${reply.others.length}`, () => this.showOthers(reply))] : []),
+        ...(reply.others?.length ? [this.item('Video lain di halaman ini', `${reply.others.length}`, () => this.showOthers(reply.others))] : []),
         this.disableItem());
     }
 
-    showOthers(reply) {
+    showOthers(videos) {
       this.render(element('div', 'title', 'Pilih video'),
-        ...reply.others.map(({ url, name, kind, size }) => this.item(name.slice(0, 26) || kind, sizeLabel(size) || kind.toUpperCase(), () => this.openMenu(url))));
+        ...videos.map(({ url, name, kind, size }) => this.item(name.slice(0, 26) || kind, sizeLabel(size) || kind.toUpperCase(), () => this.openMenu(url))));
     }
 
-    showQueued() {
+    showQueued(existing) {
       const session = this.session;
-      this.render(element('div', 'text', '✓ Masuk antrean unduhan'), this.item('Buka ZDM', '', () => this.showApp()));
+      this.render(element('div', 'text', existing ? 'Sudah ada di ZDM' : '✓ Masuk antrean unduhan'), this.item('Buka ZDM', '', () => this.showApp()));
       setTimeout(() => session === this.session && this.closeMenu(), 5000);
     }
 

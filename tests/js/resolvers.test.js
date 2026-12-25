@@ -74,3 +74,8 @@ test('other sites have no resolver, including look-alike hosts', () => {
   }
   assert.equal(hasResolver('m.youtube.com'), true);
 });
+
+test('YouTube playlist and live embeds have no single video address', () => {
+  assert.equal(resolve('https://www.youtube.com/embed/videoseries?list=PL1', '<video></video>'), null);
+  assert.equal(resolve('https://www.youtube.com/embed/live_stream?channel=x', '<video></video>'), null);
+});

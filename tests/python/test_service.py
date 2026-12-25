@@ -136,3 +136,12 @@ def test_cookies_are_kept_apart_from_the_job(bench, tmp_path):
 def test_jobs_without_login_save_no_cookies(bench):
     job_id = bench.ask("enqueue", ENQUEUE)["payload"]["job_id"]
     assert bench.saved == {} and not bench.queue.get(job_id).uses_login
+
+
+def test_clicking_again_continues_a_failed_job_with_fresh_login(bench):
+    first = bench.ask("enqueue", ENQUEUE)["payload"]["job_id"]
+    job = bench.queue.get(first)
+    bench.queue.pause(first)
+    again = bench.ask("enqueue", {**ENQUEUE, "url": "https://a.example/v?new", "cookies": "C"})["payload"]
+    assert again == {"job_id": first, "existing": False}
+    assert bench.saved == {first: "C"} and job.source_url.endswith("?new") and job.state == State.DOWNLOADING

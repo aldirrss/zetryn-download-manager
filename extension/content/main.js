@@ -24,7 +24,7 @@
     probe(choice) {
       const url = resolve(overlay.video);
       if (known) return url ? send({ type: 'probe', pages: [url] }) : { ok: false, error_code: 'unsupported' };
-      return send({ type: 'probe', detect: true, choice, pages: [location.href].filter((page) => /^https?:/.test(page)) });
+      return send({ type: 'probe', detect: true, choice, playing: overlay.video.currentSrc, pages: [location.href].filter((page) => /^https?:/.test(page)) });
     },
     enqueue: (reply, format, replace) => send({ type: 'enqueue', source: reply.source, video: reply.payload, format, replace }),
     open: (jobId) => send({ type: 'open', job_id: jobId, target: 'file' }),

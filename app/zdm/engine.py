@@ -32,10 +32,11 @@ ERROR_PATTERNS = [
     (ErrorCode.DRM, r"\bDRM\b"),
     (ErrorCode.LOGIN_REQUIRED, r"sign in|log ?in|registered users|--cookies|premium|members.only"),
     (ErrorCode.REGION_BLOCKED, r"in your (country|region|location)|geo.?restrict"),
+    (ErrorCode.NETWORK, r"HTTP Error 5\d\d|curl: \(\d+\)|could not resolve|failed to connect"),
     (ErrorCode.LINK_EXPIRED, r"HTTP Error (403|410)"),
     (ErrorCode.UNAVAILABLE, r"HTTP Error 404|unavailable|private video|removed|does not exist|not available"),
     (ErrorCode.NETWORK, r"urlopen error|timed? ?out|name resolution|connection|incompleteread|bytes read"
-                        r"|network|unreachable|HTTP Error 5\d\d|did not get any data|SSL"),
+                        r"|network|unreachable|did not get any data|SSL"),
     (ErrorCode.UNSUPPORTED, r"unsupported url|no suitable extractor|no video formats"),
 ]
 
@@ -62,9 +63,12 @@ class ProbeResult:
 
 
 def classify_error(text: str) -> ErrorCode:
-    for code, pattern in ERROR_PATTERNS:
-        if re.search(pattern, text, re.IGNORECASE):
-            return code
+    # Warnings mention DRM and premium formats even when something else went wrong.
+    lines = [line for line in text.splitlines() if "WARNING" not in line]
+    for candidate in ([line for line in lines if "ERROR" in line], lines):
+        for code, pattern in ERROR_PATTERNS:
+            if re.search(pattern, "\n".join(candidate), re.IGNORECASE):
+                return code
     return ErrorCode.UNKNOWN
 
 

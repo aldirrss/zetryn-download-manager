@@ -55,6 +55,8 @@ class Job:
     speed: float | None = None
     output_path: str = ""
     output_root: str = ""
+    # Earlier files of the same video, kept until this download has succeeded.
+    replaced_files: list[str] = field(default_factory=list)
     error_code: str = ""
     error_detail: str = ""
     id: str = field(default_factory=lambda: uuid.uuid4().hex)

@@ -81,6 +81,12 @@ class Service:
         existing = self._queue.find_existing(job)
         if existing and not (payload["replace"] and existing.state == State.DONE):
             return {"job_id": existing.id, "existing": True}
+        unfinished = self._queue.find_resumable(job)
+        if unfinished:
+            if job.uses_login:
+                self._save_cookies(unfinished.id, payload["cookies"])
+            self._queue.renew(unfinished, job)
+            return {"job_id": unfinished.id, "existing": False}
         if job.uses_login:
             self._save_cookies(job.id, payload["cookies"])  # Before add(), which may start the job at once.
         return {"job_id": self._queue.add(job).id, "existing": False}

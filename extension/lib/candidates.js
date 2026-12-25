@@ -40,7 +40,7 @@ function dropSegments(files, hasPlaylist) {
   const members = Map.groupBy(files, series);
   return files.filter((file) => {
     const count = members.get(series(file)).length;
-    return isTransport(file) ? count < 2 && !hasPlaylist : count < 3;
+    return count < 3 && !(hasPlaylist && isTransport(file));
   });
 }
 
@@ -59,13 +59,38 @@ export function markStale(list, now) {
   return list.map((r) => (now - r.time > 3000 ? { ...r, stale: true } : r));
 }
 
-/** Best first: playlists named master, then in loading order since players load the master first, then files by size. */
-export function rankCandidates(requests) {
+/**
+ * Best first: the address the clicked video plays from, then playlists named master, then the other
+ * playlists in loading order since players load the master first, then files by size.
+ */
+export function rankCandidates(requests, playing = '') {
   const known = requests.map((r) => ({ ...r, kind: classify(r) })).filter((r) => r.kind);
   const playlists = known.filter((r) => r.kind !== 'file');
   const files = dropSegments(known.filter((r) => r.kind === 'file'), playlists.length > 0);
   const master = (r) => (/master|manifest|playlist/i.test(new URL(r.url).pathname.split('/').at(-1)) ? 0 : 1);
   playlists.sort((a, b) => master(a) - master(b) || a.time - b.time);
   files.sort((a, b) => b.size - a.size);
-  return [...playlists, ...files].sort((a, b) => Boolean(a.stale) - Boolean(b.stale));
+  const ranked = [...playlists, ...files].sort((a, b) => Boolean(a.stale) - Boolean(b.stale));
+  if (!parse(playing)) return ranked;
+  const own = known.find((r) => r.url === playing) ?? { url: playing, contentType: '', size: 0, time: 0, kind: 'file' };
+  return [{ ...own, playing: true }, ...ranked.filter((r) => r.url !== playing)];
+}
+
+const folder = (url) => url.origin + url.pathname.replace(/[^/]*$/, '');
+
+/** Variants sit under their master's folder, or load right after it from the same server. */
+function related(a, b) {
+  const [first, second] = [new URL(a.url), new URL(b.url)];
+  if (first.origin !== second.origin) return false;
+  return folder(first).startsWith(folder(second)) || folder(second).startsWith(folder(first))
+    || Math.abs(a.time - b.time) < 3000;
+}
+
+/** True when the page has loaded several different videos and nothing shows which one was clicked. */
+export function needsChoice(ranked) {
+  if (ranked[0]?.playing) return false;
+  const current = ranked.filter((r) => !r.stale);
+  const playlists = current.filter((r) => r.kind !== 'file');
+  if (playlists.length) return playlists.some((r) => !related(playlists[0], r));
+  return current.length > 1;
 }

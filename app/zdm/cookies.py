@@ -49,7 +49,8 @@ class CookieJar:
             path.unlink(missing_ok=True)
 
     def on_job(self, event: str, job: Job) -> None:
-        if event == "removed" or job.state in (State.DONE, State.FAILED):
+        # yt-dlp writes the file again while stopping, hence the second event.
+        if event in ("removed", "gone") or job.state in (State.DONE, State.FAILED):
             self._file(job.id).unlink(missing_ok=True)
 
     def sweep(self, jobs: list[Job]) -> None:

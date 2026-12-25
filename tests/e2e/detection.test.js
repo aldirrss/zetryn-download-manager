@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
-import { clickButton, clickItem, launch, overlay, until } from './harness.js';
+import { clickButton, clickItem, launch, openPage, overlay, until } from './harness.js';
 
 // Loads a playlist and segments by script, then plays from a blob: address, as streaming players do.
 const player = (name) => `<!doctype html><title>Film ${name}</title><body style="margin:0"><video id="v" muted loop style="width:640px;height:360px"></video>
@@ -64,6 +64,24 @@ describe('generic detection', { concurrency: 1 }, () => {
     await clickButton(first);
     await until(() => probes('/two/').length, 'probe after restart');
     assert.equal(probes('/three/').length, 0);
+  });
+
+  test('after in-page navigation the new stream is saved, not the previous one', async () => {
+    const page = await open('before');
+    await page.waitForTimeout(3300);
+    await page.evaluate(async () => { history.pushState({}, '', '/next'); await fetch('/after/stream'); });
+    await page.waitForTimeout(400);
+    await clickButton(page);
+    await until(() => probes('/after/').length, 'probe of the new stream');
+    assert.equal(probes('/before/').length, 0);
+  });
+
+  test('a video playing a direct file is saved itself, not a larger neighbour', async () => {
+    const page = await openPage(browser, 'http://127.0.0.1:9/two', `<video src="/big/clip.webm" muted preload="auto" style="width:300px;height:200px"></video>
+      <video src="/small/clip.webm" muted autoplay loop style="width:640px;height:360px"></video>`);
+    await clickButton(page);
+    const sent = await until(() => browser.requests().find((r) => !r.payload.page_only && /small|big/.test(r.payload.url ?? '')), 'probe');
+    assert.ok(sent.payload.url.endsWith('/small/clip.webm'), sent.payload.url);
   });
 
   test('a page without any stream says so instead of guessing', async () => {

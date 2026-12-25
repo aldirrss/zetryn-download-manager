@@ -170,6 +170,11 @@ def test_full_disk_is_reported_before_downloading(server, tools, root, monkeypat
     ("ERROR: Unable to download webpage: <urlopen error [Errno -3] Temporary failure in name resolution>", "network"),
     ("ERROR: This video is DRM protected", "drm"),
     ("ERROR: something new", "unknown"),
+    ("ERROR: HTTP Error 503: Service Unavailable", "network"),
+    ("ERROR: [TikTok] 1: Unable to download webpage: curl: (6) Could not resolve host: www.tiktok.com", "network"),
+    ("ERROR: curl: (7) Failed to connect to x port 443", "network"),
+    ("WARNING: some formats have been skipped as they are DRM protected\nERROR: <urlopen error timed out>", "network"),
+    ("WARNING: This format is for premium members only\nERROR: Connection reset by peer", "network"),
 ])
 def test_error_classification(text, code):
     assert classify_error(text) == code

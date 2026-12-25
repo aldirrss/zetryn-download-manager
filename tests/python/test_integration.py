@@ -38,6 +38,9 @@ def home(tmp_path):
            "GSETTINGS_BACKEND": "memory", "GTK_A11Y": "none", "GSK_RENDERER": "cairo"}
     display = subprocess.Popen(["Xvfb", "-displayfd", "1", "-nolisten", "tcp"], stdout=subprocess.PIPE,
                                stderr=subprocess.DEVNULL, text=True)
+    # Never touch the cookies of an installed app.
+    env["XDG_RUNTIME_DIR"] = str(tmp_path / "run")
+    (tmp_path / "run").mkdir(mode=0o700)
     env["DISPLAY"] = ":" + display.stdout.readline().strip()
     env.pop("WAYLAND_DISPLAY", None)
     bus = subprocess.Popen(["dbus-daemon", f"--config-file={bus_config}", "--print-address", "--nofork"],
