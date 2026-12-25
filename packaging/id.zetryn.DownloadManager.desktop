@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Zetryn Download Manager
+Comment=Simpan video untuk ditonton offline
+Exec=@BIN@/zdm
+Icon=id.zetryn.DownloadManager
+Terminal=false
+Categories=Network;FileTransfer;
+DBusActivatable=true
+StartupNotify=true

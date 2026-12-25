@@ -197,7 +197,8 @@ class _Progress:
 class Download:
     """One attempt at one job. Callbacks arrive on a worker thread."""
 
-    def __init__(self, job: Job, root: Path | str, mount_point: str, tools: Tools, *,
+    def __init__(self, job: Job, root: Path | str, mount_point: str,
+                 tools: Tools | Callable[[], Tools], *,
                  on_progress: Callable, on_processing: Callable, on_finished: Callable,
                  on_failed: Callable, cookie_file: str | None = None):
         self.job, self.root, self.mount_point, self.tools = job, root, mount_point, tools
@@ -259,6 +260,8 @@ class Download:
     def _download(self, private: Path) -> Path:
         check_url(self.job.source_url)
         check_storage(self.root, None, self.mount_point)
+        if callable(self.tools):
+            self.tools = self.tools()
         stem = safe_output_path(self.job, self.root)
         stem.parent.mkdir(parents=True, exist_ok=True)
         template = str(stem).replace("%", "%%")

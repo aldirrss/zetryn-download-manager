@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=id.zetryn.DownloadManager
+Exec=@BIN@/zdm --gapplication-service
