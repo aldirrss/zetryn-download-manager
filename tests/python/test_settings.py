@@ -2,13 +2,15 @@ import json
 
 import pytest
 
+from zdm.files import mount_point_of
 from zdm.settings import Settings
 
 
-def test_defaults_when_no_file(tmp_path):
+def test_defaults_fit_any_computer(tmp_path, monkeypatch):
+    monkeypatch.setattr("zdm.settings.videos_folder", lambda: str(tmp_path / "Videos"))
     settings = Settings.load(tmp_path / "settings.json")
-    assert settings.output_root == "/mnt/data/ZDM"
-    assert settings.mount_point == "/mnt/data"
+    assert settings.output_root == str(tmp_path / "Videos/ZDM")
+    assert settings.mount_point == mount_point_of(tmp_path)
     assert settings.max_parallel == 2
 
 

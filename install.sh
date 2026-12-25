@@ -13,8 +13,9 @@ PYTHON=/usr/bin/python3
 
 fail() { echo "Error: $1" >&2; exit 1; }
 
-"$PYTHON" -c "import gi; gi.require_version('Gtk', '4.0'); gi.require_version('Adw', '1')" 2>/dev/null \
-  || fail "GTK 4 is missing. Run: sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1"
+"$PYTHON" -c "import gi; gi.require_version('Gtk', '4.0'); gi.require_version('Adw', '1')
+from gi.repository import Adw, Gtk; raise SystemExit(Gtk.check_version(4, 12, 0) or (Adw.MINOR_VERSION < 5 and 1) or 0)" 2>/dev/null \
+  || fail "GTK 4.12 and libadwaita 1.5 are needed (Ubuntu 24.04 or newer). Run: sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1"
 "$PYTHON" -c "import ensurepip" 2>/dev/null || fail "venv is missing. Run: sudo apt install python3-venv"
 { [ -x /usr/bin/ffprobe ] || [ -x "$HOME/.local/bin/ffprobe" ]; } || fail "ffmpeg is missing. Run: sudo apt install ffmpeg"
 

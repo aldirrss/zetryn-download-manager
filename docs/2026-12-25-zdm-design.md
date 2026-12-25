@@ -41,7 +41,7 @@ Ubuntu 26.04.1, GNOME on Wayland, Chrome 159, system Python 3.14 with GTK 4.22
 and libadwaita 1.9, ffmpeg 8.1 at `~/.local/bin/ffmpeg`, Node 24 under nvm.
 yt-dlp is not installed. The default `python3` is miniconda, so ZDM must use
 `/usr/bin/python3` explicitly. Chrome does not load the shell profile, so tools
-are resolved by absolute path. Free space: 26 GB on home, 88 GB on `/mnt/data`.
+are resolved by absolute path.
 
 ## Approaches considered
 
@@ -121,9 +121,9 @@ open folder, and delete with confirmation. A desktop notification marks completi
 Everything is English, interface text included. **(changed 2026-12-26 by the owner)**
 
 ### Files
-`/mnt/data/ZDM/Video/<site>/<title> [<id>].<ext>`, with available subtitles and an
+`<videos folder>/ZDM/Video/<site>/<title> [<id>].<ext>`, with available subtitles and an
 info JSON (title, creator, date, source URL) beside it. The owner chose
-`/mnt/data/ZDM/`; the `Video` level is there so later file types get sibling
+`<videos folder>/ZDM/`; the `Video` level is there so later file types get sibling
 folders **(call)**. The root is configurable. If the drive is not mounted, jobs
 fail with a clear message and never write to the bare mount point.
 Non-automatic subtitles are saved in all languages offered. **(call)** A job is

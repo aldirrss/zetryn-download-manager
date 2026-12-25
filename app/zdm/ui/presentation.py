@@ -1,4 +1,7 @@
-"""What each job shows, kept apart from GTK so it can be tested."""
+"""What the window shows for each job, kept apart from GTK so it can be tested."""
+
+import os
+from datetime import datetime, timedelta
 
 from ..models import Job, State
 
@@ -13,26 +16,49 @@ ERRORS = {
     "storage_missing": "Storage drive is not connected",
     "app_missing": "Download engine or ffmpeg is not installed",
     "unsupported": "This site or kind of video is not supported yet",
-    "unknown": "Something went wrong. Try updating yt-dlp in Settings",
+    "unknown": "Something went wrong. Try updating yt-dlp in Options",
 }
+# Key, label, icon, and whether it is a part of the category above it.
+CATEGORIES = [
+    ("all", "All downloads", "folder-symbolic", False),
+    ("video", "Video", "video-x-generic-symbolic", True),
+    ("audio", "Audio", "audio-x-generic-symbolic", True),
+    ("unfinished", "Unfinished", "document-open-recent-symbolic", False),
+    ("finished", "Finished", "object-select-symbolic", False),
+    ("failed", "Failed", "dialog-warning-symbolic", False),
+]
 ACTIONS = {
-    State.QUEUED: ["pause", "remove"], State.DOWNLOADING: ["pause", "remove"], State.PROCESSING: [],
-    State.PAUSED: ["resume", "remove"], State.DONE: ["play", "folder", "remove"],
-    State.FAILED: ["retry", "copy", "remove"],
+    State.QUEUED: {"stop", "delete"}, State.DOWNLOADING: {"stop", "delete"}, State.PROCESSING: set(),
+    State.PAUSED: {"resume", "delete"}, State.DONE: {"open", "folder", "delete"},
+    State.FAILED: {"resume", "copy-error", "delete"},
 }
+SINGLE = {"open", "folder", "page", "copy-error"}
 
 
-def tab(job: Job) -> str:
-    return {State.DONE: "done", State.FAILED: "failed"}.get(job.state, "active")
+def is_audio(job: Job) -> bool:
+    return job.format_choice == "audio"
 
 
-def actions(job: Job) -> list[str]:
-    needs_page = job.state == State.FAILED and job.error_code == "link_expired" and job.page_url
-    return (["page"] if needs_page else []) + ACTIONS[job.state]
+def in_category(key: str, job: Job) -> bool:
+    return {
+        "all": True, "video": not is_audio(job), "audio": is_audio(job),
+        "unfinished": job.state not in (State.DONE, State.FAILED),
+        "finished": job.state == State.DONE, "failed": job.state == State.FAILED,
+    }[key]
+
+
+def actions(jobs: list[Job]) -> set[str]:
+    """Return what can be done with the selected jobs. Jobs an action does not fit are skipped by it."""
+    possible = set().union(*(ACTIONS[job.state] | ({"page"} if job.page_url else set()) for job in jobs))
+    return possible if len(jobs) == 1 else possible - SINGLE
 
 
 def error_text(code: str) -> str:
     return ERRORS.get(str(code), ERRORS["unknown"])
+
+
+def name(job: Job) -> str:
+    return (job.title or job.source_url) + os.path.splitext(job.output_path)[1]
 
 
 def size_text(size: float | None) -> str:
@@ -41,17 +67,43 @@ def size_text(size: float | None) -> str:
     megabytes = size / 1024**2
     if megabytes >= 1024:
         return f"{megabytes / 1024:.1f} GB"
+    if megabytes < 1:
+        return f"{size / 1024:.0f} KB"
     return f"{megabytes:.1f} MB" if megabytes < 10 else f"{megabytes:.0f} MB"
+
+
+def speed_text(speed: float | None) -> str:
+    return f"{size_text(speed)}/s" if speed else ""
+
+
+def time_left(job: Job) -> float | None:
+    if job.state != State.DOWNLOADING or not (job.speed and job.size and job.progress is not None):
+        return None
+    return job.size * (1 - job.progress) / job.speed
+
+
+def time_text(seconds: float | None) -> str:
+    if seconds is None:
+        return ""
+    seconds = max(1, round(seconds))
+    if seconds < 60:
+        return f"{seconds} s"
+    minutes, seconds = divmod(seconds, 60)
+    return f"{minutes} min {seconds} s" if minutes < 60 else f"{minutes // 60} h {minutes % 60} min"
+
+
+def added_text(timestamp: float, now: datetime | None = None) -> str:
+    added, now = datetime.fromtimestamp(timestamp), now or datetime.now()
+    for label, day in (("Today", now), ("Yesterday", now - timedelta(days=1))):
+        if added.date() == day.date():
+            return f"{label} {added:%H:%M}"
+    return f"{added.day} {added:%b %Y}"
 
 
 def status(job: Job) -> str:
     percent = f"{job.progress * 100:.0f}%" if job.progress is not None else ""
-    parts = {
-        State.QUEUED: ["Waiting"],
-        State.DOWNLOADING: [percent or "Starting…", f"{size_text(job.speed)}/s" if job.speed else ""],
-        State.PROCESSING: ["Finishing…"],
-        State.PAUSED: ["Paused", percent],
-        State.DONE: ["Done", "No sound" if job.silent else ""],
-        State.FAILED: [error_text(job.error_code)],
+    return {
+        State.QUEUED: "Queued", State.DOWNLOADING: percent or "Starting…", State.PROCESSING: "Finishing…",
+        State.PAUSED: f"Paused {percent}".strip(), State.DONE: "Complete, no sound" if job.silent else "Complete",
+        State.FAILED: error_text(job.error_code),
     }[job.state]
-    return " · ".join(part for part in [job.site, *parts] if part)

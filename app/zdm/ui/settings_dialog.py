@@ -14,7 +14,7 @@ log = logging.getLogger(__name__)
 
 class SettingsDialog(Adw.PreferencesDialog):
     def __init__(self, app):
-        super().__init__(title="Settings")
+        super().__init__(title="Options")
         self._app = app
         page = Adw.PreferencesPage()
         downloads = Adw.PreferencesGroup(title="Downloads")

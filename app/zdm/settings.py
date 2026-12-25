@@ -5,18 +5,28 @@ import os
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
+from gi.repository import GLib
+
+from .files import mount_point_of
+
 DEFAULT_PATH = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "zdm/settings.json"
+
+
+def videos_folder() -> str:
+    """The user's own videos folder, whose name depends on their language."""
+    return GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_VIDEOS) or str(Path.home())
 
 
 @dataclass
 class Settings:
-    output_root: str = "/mnt/data/ZDM"
+    output_root: str = field(default_factory=lambda: str(Path(videos_folder()) / "ZDM"))
     # Remembered so that a missing drive is not mistaken for an empty folder.
-    mount_point: str = "/mnt/data"
+    mount_point: str = ""
     max_parallel: int = 2
     path: Path = field(default=DEFAULT_PATH, repr=False)
 
     def __post_init__(self):
+        self.mount_point = self.mount_point or mount_point_of(self.output_root)
         self.max_parallel = min(5, max(1, int(self.max_parallel)))
 
     @classmethod

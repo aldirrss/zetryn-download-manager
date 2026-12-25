@@ -24,14 +24,16 @@ class Run:
     """Collects the callbacks of one download."""
 
     def __init__(self, job, root, tools):
+        self.sizes = []
         self.progress, self.processing, self.path, self.error = [], False, None, None
         self.ended = threading.Event()
         self.download = Download(job, root, "/", tools, on_progress=self.on_progress,
                                  on_processing=self.on_processing, on_finished=self.on_finished,
                                  on_failed=self.on_failed)
 
-    def on_progress(self, fraction, speed):
+    def on_progress(self, fraction, speed, size):
         self.progress.append(fraction)
+        self.sizes.append(size)
 
     def on_processing(self):
         self.processing = True
@@ -251,3 +253,8 @@ def test_missing_sound_is_reported(server, tools, root):
     silent = Run(job(f"{server.url}/silent.mp4"), root, tools).wait()
     assert silent.error is None and silent.silent
     assert not Run(job(f"{server.url}/movie.mp4"), root / "other", tools).wait().silent
+
+
+def test_download_reports_its_size(server, tools, root):
+    run = Run(job(f"{server.url}/movie.mp4"), root, tools).wait()
+    assert run.sizes[-1] == run.path.stat().st_size

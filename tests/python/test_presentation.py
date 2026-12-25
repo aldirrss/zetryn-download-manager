@@ -1,40 +1,60 @@
+from datetime import datetime
+
 import pytest
 
 from zdm.models import ErrorCode, Job, State
-from zdm.ui.presentation import actions, error_text, size_text, status, tab
+from zdm.ui.presentation import (
+    CATEGORIES,
+    actions,
+    added_text,
+    error_text,
+    in_category,
+    name,
+    size_text,
+    status,
+    time_left,
+    time_text,
+)
 
 
 def job(state, **extra):
     return Job(source_url="https://a.example/v", page_url="https://a.example/", site="tiktok", state=state, **extra)
 
 
-@pytest.mark.parametrize("state,name", [
-    (State.QUEUED, "active"), (State.DOWNLOADING, "active"), (State.PROCESSING, "active"),
-    (State.PAUSED, "active"), (State.DONE, "done"), (State.FAILED, "failed"),
-])
-def test_tab(state, name):
-    assert tab(job(state)) == name
+def test_categories():
+    jobs = {"running": job(State.DOWNLOADING), "paused": job(State.PAUSED, format_choice="audio"),
+            "done": job(State.DONE), "failed": job(State.FAILED)}
+    shown = {key: [n for n, j in jobs.items() if in_category(key, j)] for key, *_ in CATEGORIES}
+    assert shown == {"all": ["running", "paused", "done", "failed"], "video": ["running", "done", "failed"],
+                     "audio": ["paused"], "unfinished": ["running", "paused"], "finished": ["done"],
+                     "failed": ["failed"]}
 
 
 @pytest.mark.parametrize("state,expected", [
-    (State.QUEUED, ["pause", "remove"]), (State.DOWNLOADING, ["pause", "remove"]),
-    (State.PROCESSING, []), (State.PAUSED, ["resume", "remove"]), (State.DONE, ["play", "folder", "remove"]),
-    (State.FAILED, ["retry", "copy", "remove"]),
+    (State.QUEUED, {"stop", "delete"}), (State.DOWNLOADING, {"stop", "delete"}),
+    (State.PROCESSING, set()), (State.PAUSED, {"resume", "delete"}), (State.DONE, {"open", "folder", "delete"}),
+    (State.FAILED, {"resume", "copy-error", "delete"}),
 ])
-def test_actions(state, expected):
-    assert actions(job(state)) == expected
+def test_actions_for_one_job(state, expected):
+    assert actions([job(state)]) - {"page"} == expected
 
 
-def test_expired_link_needs_the_page_again():
-    assert actions(job(State.FAILED, error_code="link_expired")) == ["page", "retry", "copy", "remove"]
+def test_actions_for_a_selection():
+    assert actions([]) == set()
+    mixed = actions([job(State.PAUSED), job(State.DOWNLOADING), job(State.DONE)])
+    assert mixed == {"resume", "stop", "delete"}, "opening needs exactly one job"
 
 
 def test_status_text():
-    assert status(job(State.DOWNLOADING, progress=0.684, speed=4_400_000)) == "tiktok · 68% · 4.2 MB/s"
-    assert status(job(State.DOWNLOADING)) == "tiktok · Starting…"
-    assert status(job(State.PAUSED, progress=0.21)) == "tiktok · Paused · 21%"
-    assert status(job(State.PROCESSING)) == "tiktok · Finishing…"
-    assert status(job(State.FAILED, error_code="drm")) == f"tiktok · {error_text('drm')}"
+    assert status(job(State.DOWNLOADING, progress=0.684)) == "68%"
+    assert status(job(State.DOWNLOADING)) == "Starting…"
+    assert status(job(State.QUEUED)) == "Queued"
+    assert status(job(State.PAUSED, progress=0.21)) == "Paused 21%"
+    assert status(job(State.PAUSED)) == "Paused"
+    assert status(job(State.PROCESSING)) == "Finishing…"
+    assert status(job(State.DONE)) == "Complete"
+    assert status(job(State.DONE, silent=True)) == "Complete, no sound"
+    assert status(job(State.FAILED, error_code="drm")) == error_text("drm")
 
 
 def test_every_error_code_has_its_own_text():
@@ -43,10 +63,28 @@ def test_every_error_code_has_its_own_text():
     assert error_text("from-a-newer-version") == error_text("unknown")
 
 
+def test_name_shows_the_real_file_type_once_known():
+    assert name(job(State.DOWNLOADING, title="Clip v1.5")) == "Clip v1.5"
+    assert name(job(State.DONE, title="Clip v1.5", output_path="/x/Clip v1.5 [1].mp4")) == "Clip v1.5.mp4"
+    assert name(job(State.QUEUED)) == "https://a.example/v"
+
+
 def test_size_text():
-    assert [size_text(n) for n in (None, 900_000, 13_000_000, 3_000_000_000)] == ["", "0.9 MB", "12 MB", "2.8 GB"]
+    assert [size_text(n) for n in (None, 184_000, 900_000, 13_000_000, 3_000_000_000)] == \
+        ["", "180 KB", "879 KB", "12 MB", "2.8 GB"]
 
 
-def test_video_without_sound_says_so():
-    assert status(job(State.DONE)) == "tiktok · Done"
-    assert status(job(State.DONE, silent=True)) == "tiktok · Done · No sound"
+def test_time_left():
+    running = job(State.DOWNLOADING, size=1000, progress=0.5, speed=50.0)
+    assert time_left(running) == 10
+    running.speed = None
+    assert time_left(running) is None
+    assert time_left(job(State.PAUSED, size=1000, progress=0.5, speed=50.0)) is None
+    assert [time_text(s) for s in (None, 0.4, 59, 61, 3700)] == ["", "1 s", "59 s", "1 min 1 s", "1 h 1 min"]
+
+
+def test_added_text():
+    now = datetime(2026, 12, 26, 1, 0)
+    assert added_text(datetime(2026, 12, 26, 0, 58).timestamp(), now) == "Today 00:58"
+    assert added_text(datetime(2026, 12, 25, 22, 5).timestamp(), now) == "Yesterday 22:05"
+    assert added_text(datetime(2026, 11, 3, 9, 0).timestamp(), now) == "3 Nov 2026"

@@ -1,33 +1,52 @@
 # Zetryn Download Manager (ZDM)
 
-A "Download video" button on videos playing in Google Chrome, backed by a desktop app for Ubuntu with a
-queue, pause and resume, and history. Built for keeping reference videos to watch offline.
+A free download manager for Linux, made for people who miss Internet Download Manager. It puts a
+**Download video** button on videos playing in Google Chrome, and a desktop app takes care of the queue,
+pause and resume, and history.
 
-Works with YouTube (including Shorts), TikTok (including the feed), Bstation, the other sites yt-dlp
+![The app](docs/images/app.png)
+
+![The button and its menu](docs/images/button.png)
+
+*Video in the picture: Big Buck Bunny, © Blender Foundation, CC BY 3.0.*
+
+Works with YouTube (including Shorts), TikTok (including the feed), X, Bstation, the other sites yt-dlp
 supports, and most sites whose player uses HLS, DASH, or plain video files, `.ts` included.
 
 ## Install
 
-Needs Ubuntu with GTK 4 and libadwaita, `ffmpeg`, `python3-venv`, and Node.js (for YouTube). No sudo.
+Needs Google Chrome and Ubuntu 24.04 or newer (developed and tested on 26.04), or another Linux with
+GTK 4.12 and libadwaita 1.5.
 
-1. Run `./install.sh`.
-2. Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, and select `extension/`.
-3. Reload any pages that were already open.
+1. Install what it builds on. Node.js is needed for YouTube.
+   ```
+   sudo apt install git ffmpeg nodejs python3-venv python3-gi gir1.2-gtk-4.0 gir1.2-adw-1
+   ```
+2. Get ZDM and install it for your user, without sudo.
+   ```
+   git clone https://github.com/aldirrss/zetryn-download-manager.git
+   cd zetryn-download-manager
+   ./install.sh
+   ```
+3. Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, and select `extension/`.
 
-Keep this folder: Chrome loads the extension from it.
+Keep this folder: Chrome loads the extension from it. It is not in the Chrome Web Store, which does not
+allow YouTube downloaders.
 
 ## Use
 
-- Play a video, click **Download video**, choose a quality. Files go to `/mnt/data/ZDM/Video/<site>/`.
+- Play a video, click **Download video**, choose a quality. Files go to `ZDM/Video/<site>/` in your videos
+  folder; **Options** in the app changes that.
+- The minus on the button tucks it into the edge of the video. Click the small tab to bring it back.
 - Click the extension icon to open the app, or start it from the application menu.
-- `+` in the app downloads from a pasted link.
+- **Add URL** in the app downloads from a pasted link.
 - The menu under the button can turn it off for a site; the extension's options page turns it back on.
 - For videos that need an account, add the site under **Use my login** in the extension options.
   Only cookies of that site are used, and they are deleted when the download ends.
 
 ## Update and uninstall
 
-- yt-dlp: **Settings → Update**. Do this first when a site stops working.
+- yt-dlp: **Options → Update**. Do this first when a site stops working.
 - ZDM: update this folder, run `./install.sh` again, close the ZDM window, reload the extension at `chrome://extensions`.
 - Remove: `./uninstall.sh`. Videos are kept.
 
@@ -49,3 +68,8 @@ npm install && npx playwright install chromium
 ```
 
 Design and plan are in `docs/`. Logs are in `~/.local/share/zdm/`.
+
+## License
+
+[MIT](LICENSE). ZDM is not affiliated with Internet Download Manager or any site it works with. Downloads are
+done by [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [ffmpeg](https://ffmpeg.org).

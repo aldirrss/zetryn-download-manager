@@ -316,13 +316,15 @@ class Download:
         info_path = private / "video.info.json"
         info: dict = {}
         progress = _Progress()
-        output = None
+        output = size = None
         for line in process.stdout:
             if line.startswith("ZDM-PROGRESS "):
                 if not info and info_path.exists():
                     info = json.loads(info_path.read_text())
                     selected = info.get("requested_formats") or [info]
                     progress.expect(selected)
+                    sizes = [_size(f) for f in selected]
+                    size = sum(sizes) if all(sizes) else None
                     written = sum(file.stat().st_size for file in stem.parent.iterdir()
                                   if file.name.startswith(f"{stem.name}.") and file.is_file())
                     try:
@@ -332,8 +334,9 @@ class Download:
                         process.wait()
                         raise
                 message = json.loads(line.removeprefix("ZDM-PROGRESS "))
-                self.on_progress(progress.update(str(message["id"]), message["data"]),
-                                 message["data"].get("speed"))
+                data = message["data"]
+                known = size or (data.get("total_bytes") if len(progress.weights) == 1 else None)
+                self.on_progress(progress.update(str(message["id"]), data), data.get("speed"), known)
             elif line.startswith("ZDM-FILE "):
                 output = Path(json.loads(line.removeprefix("ZDM-FILE ")))
         process.wait()
@@ -351,7 +354,7 @@ class Download:
         output = self._finalize(output, info)
         self._write_subtitles(info, info_path, template)
         self._write_sidecar(info, stem)
-        self.on_progress(1.0, None)
+        self.on_progress(1.0, None, output.stat().st_size)
         return output
 
     def _inspect(self, path: Path) -> tuple[dict[str, str], str, float]:

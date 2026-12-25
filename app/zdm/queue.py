@@ -1,5 +1,7 @@
 """Decides which jobs run. Every method must be called from one thread."""
 
+import contextlib
+import os
 import threading
 import time
 from collections.abc import Callable
@@ -39,6 +41,9 @@ class Queue:
             if job.state in UNFINISHED:
                 job.state, job.speed = State.PAUSED, None
                 store.save(job)
+            elif job.state == State.DONE and not job.size:  # Written before sizes were kept.
+                with contextlib.suppress(OSError):
+                    job.size = os.path.getsize(job.output_path)
 
     def connect(self, listener: Callable) -> None:
         """listener(event, job), where event is "added", "updated", or "removed".
@@ -152,6 +157,12 @@ class Queue:
             restore_replaced(job)
         return clean
 
+    def clear_finished(self) -> None:
+        """Forget finished jobs. Their files stay."""
+        for job in self.jobs():
+            if job.state == State.DONE:
+                self.remove(job.id)
+
     def set_max_parallel(self, count: int) -> None:
         self._max_parallel = count
         self._pump()
@@ -207,8 +218,11 @@ class Queue:
         self._changed(job)
         download.start()
 
-    def _on_progress(self, job: Job, fraction: float | None, speed: float | None) -> None:
+    def _on_progress(self, job: Job, fraction: float | None, speed: float | None, size: int | None) -> None:
         job.progress, job.speed = fraction, speed
+        if size and size != job.size:
+            job.size = size
+            self._store.save(job)
         self._notify("updated", job)
 
     def _on_processing(self, job: Job) -> None:

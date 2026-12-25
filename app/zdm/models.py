@@ -53,6 +53,7 @@ class Job:
     state: State = State.QUEUED
     progress: float | None = None
     speed: float | None = None
+    size: int = 0
     output_path: str = ""
     output_root: str = ""
     # The drive that must be present, since the folder setting may change later.

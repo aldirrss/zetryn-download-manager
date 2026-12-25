@@ -20,6 +20,7 @@ from .store import Store  # noqa: E402
 from .tools import APP_ID, DATA_DIR, OBJECT_PATH, engine_version, find_tools  # noqa: E402
 from .ui.window import Window  # noqa: E402
 
+VERSION = "0.2.0"  # Keep equal to the extension manifest.
 IDLE_EXIT_MS = 60_000
 INTERFACE = f"""<node><interface name="{APP_ID}">
   <method name="Request"><arg type="s" direction="in"/><arg type="s" direction="out"/></method>
@@ -35,6 +36,8 @@ def on_main_thread(function, *args) -> None:
 
 
 class Application(Adw.Application):
+    version = VERSION
+
     def __init__(self):
         super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
         self.set_inactivity_timeout(IDLE_EXIT_MS)

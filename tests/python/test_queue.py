@@ -205,7 +205,7 @@ def test_listeners_hear_about_changes(bench):
     heard = []
     bench.queue.connect(lambda event, job: heard.append((event, job.state)))
     job = bench.add("a")
-    bench.downloads[0].callbacks["on_progress"](0.5, 100.0)
+    bench.downloads[0].callbacks["on_progress"](0.5, 100.0, 2000)
     bench.queue.remove(job.id)
     assert heard[0] == ("added", State.QUEUED) and ("updated", State.DOWNLOADING) in heard
     assert [event for event, _ in heard[-2:]] == ["removed", "gone"]
@@ -318,3 +318,25 @@ def test_finished_job_remembers_missing_sound(bench):
     bench.downloads[0].finish(silent=True)
     bench.open()
     assert bench.queue.jobs()[0].silent
+
+
+def test_size_is_kept_and_old_finished_jobs_get_theirs_from_the_file(bench):
+    first = bench.add("a")
+    bench.downloads[0].callbacks["on_progress"](0.5, 100.0, 2000)
+    bench.downloads[0].callbacks["on_progress"](0.6, 100.0, None)
+    assert first.size == 2000
+    old = bench.add("b")
+    file = make_files(bench, old, ".mp4")
+    file.write_text("12345")
+    bench.downloads[1].finish(str(file))
+    assert old.size == 0
+    bench.open()
+    assert bench.queue.get(old.id).size == 5
+    assert bench.queue.get(first.id).size == 2000
+
+
+def test_clearing_finished_jobs_keeps_their_files(bench):
+    done, file = finished(bench)
+    running = bench.add("b")
+    bench.queue.clear_finished()
+    assert bench.queue.jobs() == [running] and file.exists()
