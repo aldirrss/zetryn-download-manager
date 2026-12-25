@@ -8,18 +8,18 @@ from .presentation import error_text, size_text
 
 class AddDialog(Adw.Dialog):
     def __init__(self, service, link: str = ""):
-        super().__init__(title="Unduh dari link", content_width=460)
+        super().__init__(title="Download from link", content_width=460)
         self._service, self._found = service, None
-        self._entry = Adw.EntryRow(title="Link video", text=link)
+        self._entry = Adw.EntryRow(title="Video link", text=link)
         self._entry.connect("changed", lambda _: self._reset())
         self._entry.connect("entry-activated", lambda _: self._submit())
-        self._format = Adw.ComboRow(title="Kualitas", visible=False)
+        self._format = Adw.ComboRow(title="Quality", visible=False)
         group = Adw.PreferencesGroup()
         group.add(self._entry)
         group.add(self._format)
         self._message = Gtk.Label(wrap=True, xalign=0, visible=False, use_markup=False)
         self._spinner = Adw.Spinner(visible=False)
-        self._button = Gtk.Button(label="Cek video", halign=Gtk.Align.END)
+        self._button = Gtk.Button(label="Check video", halign=Gtk.Align.END)
         self._button.add_css_class("suggested-action")
         self._button.add_css_class("pill")
         self._button.connect("clicked", lambda _: self._submit())
@@ -35,7 +35,7 @@ class AddDialog(Adw.Dialog):
         self._found = None
         self._format.set_visible(False)
         self._message.set_visible(False)
-        self._button.set_label("Cek video")
+        self._button.set_label("Check video")
 
     def _ask(self, type_: str, payload: dict, then) -> None:
         self._button.set_sensitive(False)
@@ -74,10 +74,10 @@ class AddDialog(Adw.Dialog):
         self._found = found
         heights = [h for h in found["heights"] if h["height"] >= 10]
         self._choices = ["best", *(str(h["height"]) for h in heights), "audio"]
-        names = ["Terbaik", *(" · ".join(filter(None, [f"{h['height']}p", size_text(h["size"])])) for h in heights),
-                 "Audio saja"]
+        names = ["Best", *(" · ".join(filter(None, [f"{h['height']}p", size_text(h["size"])])) for h in heights),
+                 "Audio only"]
         self._format.set_model(Gtk.StringList.new(names))
         self._format.set_visible(True)
         again = found["existing"] is not None
-        self._say(found["title"] + ("\nVideo ini sudah ada. Mengunduh ulang akan mengganti file lama." if again else ""))
-        self._button.set_label("Unduh ulang" if again else "Unduh")
+        self._say(found["title"] + ("\nYou already have this video. Downloading again replaces the old file." if again else ""))
+        self._button.set_label("Download again" if again else "Download")

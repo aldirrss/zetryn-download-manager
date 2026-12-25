@@ -10,10 +10,10 @@ from .job_row import JobRow
 from .settings_dialog import SettingsDialog
 
 TABS = [
-    ("active", "Mengunduh", "folder-download-symbolic", "Belum ada unduhan",
-     "Putar video di Chrome, lalu klik tombol Download video."),
-    ("done", "Selesai", "object-select-symbolic", "Belum ada video", "Video yang selesai diunduh muncul di sini."),
-    ("failed", "Gagal", "dialog-warning-symbolic", "Tidak ada yang gagal", None),
+    ("active", "Downloading", "folder-download-symbolic", "No downloads yet",
+     "Play a video in Chrome, then click Download video."),
+    ("done", "Done", "object-select-symbolic", "No videos yet", "Finished videos appear here."),
+    ("failed", "Failed", "dialog-warning-symbolic", "Nothing failed", None),
 ]
 
 
@@ -38,11 +38,11 @@ class Window(Adw.ApplicationWindow):
             self._pages[name] = self._views.add_titled_with_icon(stack, name, title, icon)
 
         header = Adw.HeaderBar(title_widget=Adw.ViewSwitcher(stack=self._views, policy=Adw.ViewSwitcherPolicy.WIDE))
-        header.pack_start(self._button("list-add-symbolic", "Unduh dari link", self._add_link))
-        self._pause_all = self._button("media-playback-pause-symbolic", "Jeda semua",
+        header.pack_start(self._button("list-add-symbolic", "Download from link", self._add_link))
+        self._pause_all = self._button("media-playback-pause-symbolic", "Pause all",
                                        lambda _: app.queue.pause_all())
         header.pack_start(self._pause_all)
-        header.pack_end(self._button("emblem-system-symbolic", "Pengaturan",
+        header.pack_end(self._button("emblem-system-symbolic", "Settings",
                                      lambda _: SettingsDialog(app).present(self)))
         self._toasts = Adw.ToastOverlay(child=self._views)
         view = Adw.ToolbarView(content=self._toasts)
@@ -108,12 +108,12 @@ class Window(Adw.ApplicationWindow):
             if Gio.File.new_for_path(job.output_path).query_exists():
                 self._app.open_path(job.output_path, action == "folder")
             else:
-                self._toast("File sudah dipindahkan atau dihapus")
+                self._toast("The file was moved or deleted")
         elif action == "page":
             Gtk.UriLauncher.new(job.page_url).launch(self, None, None)
         elif action == "copy":
             self.get_clipboard().set(f"{job.source_url}\n{job.error_code}\n{job.error_detail}")
-            self._toast("Detail kesalahan disalin")
+            self._toast("Error details copied")
         elif action == "remove":
             self._confirm_removal(job)
 
@@ -122,14 +122,14 @@ class Window(Adw.ApplicationWindow):
 
     def _confirm_removal(self, job: Job) -> None:
         done = job.state == State.DONE
-        dialog = Adw.AlertDialog(heading="Hapus video?" if done else "Batalkan unduhan?", body=job.title,
+        dialog = Adw.AlertDialog(heading="Delete video?" if done else "Cancel download?", body=job.title,
                                  body_use_markup=False)
-        dialog.add_response("cancel", "Kembali")
+        dialog.add_response("cancel", "Back")
         if done:
-            dialog.add_response("list", "Hapus dari daftar")
-            dialog.add_response("files", "Hapus beserta file")
+            dialog.add_response("list", "Remove from list")
+            dialog.add_response("files", "Delete with file")
         else:
-            dialog.add_response("files", "Batalkan dan hapus")
+            dialog.add_response("files", "Cancel and delete")
         dialog.set_response_appearance("files", Adw.ResponseAppearance.DESTRUCTIVE)
         dialog.set_close_response("cancel")
         dialog.connect("response", lambda _, answer: answer in ("list", "files")

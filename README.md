@@ -22,12 +22,12 @@ Keep this folder: Chrome loads the extension from it.
 - Click the extension icon to open the app, or start it from the application menu.
 - `+` in the app downloads from a pasted link.
 - The menu under the button can turn it off for a site; the extension's options page turns it back on.
-- For videos that need an account, add the site under **Pakai login saya** in the extension options.
+- For videos that need an account, add the site under **Use my login** in the extension options.
   Only cookies of that site are used, and they are deleted when the download ends.
 
 ## Update and uninstall
 
-- yt-dlp: **Pengaturan → Perbarui**. Do this first when a site stops working.
+- yt-dlp: **Settings → Update**. Do this first when a site stops working.
 - ZDM: update this folder, run `./install.sh` again, close the ZDM window, reload the extension at `chrome://extensions`.
 - Remove: `./uninstall.sh`. Videos are kept.
 

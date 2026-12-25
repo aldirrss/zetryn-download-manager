@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="id">
+<html lang="en">
 <meta charset="utf-8">
 <title>Zetryn Download Manager</title>
 <style>
@@ -11,15 +11,15 @@
   .muted { opacity: .7; }
 </style>
 <h1>Zetryn Download Manager</h1>
-<p id="status">Memeriksa aplikasi…</p>
-<h2>Pakai login saya</h2>
-<p class="muted">Untuk video yang hanya bisa ditonton setelah login. ZDM memakai cookie Chrome Anda untuk situs yang
-  tercantum di sini saja, dan menghapusnya setelah unduhan selesai.</p>
-<form id="login-form"><input id="login-site" placeholder="contoh: bilibili.tv" aria-label="Situs"> <button>Aktifkan</button></form>
-<p id="login-error" hidden>Tulis alamat situs, misalnya bilibili.tv.</p>
+<p id="status">Checking the app…</p>
+<h2>Use my login</h2>
+<p class="muted">For videos you can only watch while logged in. ZDM uses your Chrome cookies for the sites listed
+  here only, and deletes them when the download ends.</p>
+<form id="login-form"><input id="login-site" placeholder="example: bilibili.tv" aria-label="Site"> <button>Turn on</button></form>
+<p id="login-error" hidden>Enter a site address, for example bilibili.tv.</p>
 <ul id="login"></ul>
-<h2>Situs tanpa tombol</h2>
+<h2>Sites without the button</h2>
 <ul id="disabled"></ul>
-<p id="none" class="muted" hidden>Tombol aktif di semua situs.</p>
+<p id="none" class="muted" hidden>The button is on for all sites.</p>
 <script type="module" src="options.js"></script>
 </html>

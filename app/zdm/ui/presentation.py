@@ -3,17 +3,17 @@
 from ..models import Job, State
 
 ERRORS = {
-    "login_required": "Perlu login atau langganan",
-    "drm": "Dilindungi DRM, tidak bisa diunduh",
-    "region_blocked": "Tidak tersedia di wilayah Anda",
-    "unavailable": "Video tidak tersedia atau sudah dihapus",
-    "link_expired": "Link kedaluwarsa. Buka halamannya, lalu klik tombol unduh lagi",
-    "network": "Koneksi bermasalah",
-    "disk_full": "Ruang penyimpanan tidak cukup",
-    "storage_missing": "Drive penyimpanan tidak terpasang",
-    "app_missing": "Mesin unduh atau ffmpeg belum terpasang",
-    "unsupported": "Situs atau jenis video ini belum didukung",
-    "unknown": "Terjadi kesalahan. Coba perbarui yt-dlp di Pengaturan",
+    "login_required": "Needs a login or a subscription",
+    "drm": "Protected by DRM, cannot be downloaded",
+    "region_blocked": "Not available in your region",
+    "unavailable": "Video is unavailable or was removed",
+    "link_expired": "Link expired. Open its page and click the download button again",
+    "network": "Connection problem",
+    "disk_full": "Not enough disk space",
+    "storage_missing": "Storage drive is not connected",
+    "app_missing": "Download engine or ffmpeg is not installed",
+    "unsupported": "This site or kind of video is not supported yet",
+    "unknown": "Something went wrong. Try updating yt-dlp in Settings",
 }
 ACTIONS = {
     State.QUEUED: ["pause", "remove"], State.DOWNLOADING: ["pause", "remove"], State.PROCESSING: [],
@@ -40,18 +40,18 @@ def size_text(size: float | None) -> str:
         return ""
     megabytes = size / 1024**2
     if megabytes >= 1024:
-        return f"{megabytes / 1024:.1f} GB".replace(".", ",")
-    return f"{megabytes:.1f} MB".replace(".", ",") if megabytes < 10 else f"{megabytes:.0f} MB"
+        return f"{megabytes / 1024:.1f} GB"
+    return f"{megabytes:.1f} MB" if megabytes < 10 else f"{megabytes:.0f} MB"
 
 
 def status(job: Job) -> str:
     percent = f"{job.progress * 100:.0f}%" if job.progress is not None else ""
     parts = {
-        State.QUEUED: ["Menunggu giliran"],
-        State.DOWNLOADING: [percent or "Memulai…", f"{size_text(job.speed)}/dtk" if job.speed else ""],
-        State.PROCESSING: ["Menyelesaikan…"],
-        State.PAUSED: ["Dijeda", percent],
-        State.DONE: ["Selesai", "Tanpa suara" if job.silent else ""],
+        State.QUEUED: ["Waiting"],
+        State.DOWNLOADING: [percent or "Starting…", f"{size_text(job.speed)}/s" if job.speed else ""],
+        State.PROCESSING: ["Finishing…"],
+        State.PAUSED: ["Paused", percent],
+        State.DONE: ["Done", "No sound" if job.silent else ""],
         State.FAILED: [error_text(job.error_code)],
     }[job.state]
     return " · ".join(part for part in [job.site, *parts] if part)

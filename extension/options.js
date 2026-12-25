@@ -16,9 +16,9 @@ function rows(list, sites, label, remove) {
 async function render() {
   const { disabledSites = [], loginSites = [] } = await chrome.storage.local.get(['disabledSites', 'loginSites']);
   byId('none').hidden = disabledSites.length > 0;
-  rows(byId('disabled'), disabledSites, 'Aktifkan lagi',
+  rows(byId('disabled'), disabledSites, 'Turn on again',
     (site) => chrome.storage.local.set({ disabledSites: disabledSites.filter((s) => s !== site) }));
-  rows(byId('login'), loginSites, 'Matikan', async (site) => {
+  rows(byId('login'), loginSites, 'Turn off', async (site) => {
     const left = loginSites.filter((s) => s !== site);
     await chrome.storage.local.set({ loginSites: left });
     if (!left.length) await chrome.permissions.remove({ permissions: ['cookies'] });
@@ -44,5 +44,5 @@ render();
 
 const reply = await chrome.runtime.sendMessage({ type: 'ping' });
 byId('status').textContent = reply?.ok
-  ? `Aplikasi terhubung. Versi ${reply.payload.app_version}, yt-dlp ${reply.payload.engine_version || 'belum terpasang'}.`
-  : 'Aplikasi belum terpasang atau tidak bisa dijalankan. Jalankan install.sh dari folder proyek.';
+  ? `App connected. Version ${reply.payload.app_version}, yt-dlp ${reply.payload.engine_version || 'not installed'}.`
+  : 'The app is not installed or cannot start. Run install.sh from the project folder.';

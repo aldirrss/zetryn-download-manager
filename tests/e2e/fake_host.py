@@ -12,7 +12,7 @@ while header := sys.stdin.buffer.read(4):
         time.sleep(0.3)
         if message["payload"].get("page_only") and "127.0.0.1" in message["payload"]["url"]:
             ok = False
-        payload = {"url": message["payload"]["url"], "site": "s", "media_id": "1", "title": "<b>Judul</b>",
+        payload = {"url": message["payload"]["url"], "site": "s", "media_id": "1", "title": "<b>Title</b>",
                    "thumbnail_url": "", "heights": [{"height": 720, "size": 13000000}], "existing": None}
     if message["type"] == "enqueue":
         payload = {"job_id": "j", "existing": False}

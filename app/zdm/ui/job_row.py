@@ -9,14 +9,14 @@ from ..models import Job, State
 from . import presentation
 
 BUTTONS = {
-    "pause": ("media-playback-pause-symbolic", "Jeda"),
-    "resume": ("media-playback-start-symbolic", "Lanjutkan"),
-    "retry": ("view-refresh-symbolic", "Coba lagi"),
-    "play": ("media-playback-start-symbolic", "Putar"),
-    "folder": ("folder-open-symbolic", "Buka folder"),
-    "page": ("web-browser-symbolic", "Buka halaman video"),
-    "copy": ("edit-copy-symbolic", "Salin detail kesalahan"),
-    "remove": ("user-trash-symbolic", "Hapus"),
+    "pause": ("media-playback-pause-symbolic", "Pause"),
+    "resume": ("media-playback-start-symbolic", "Resume"),
+    "retry": ("view-refresh-symbolic", "Try again"),
+    "play": ("media-playback-start-symbolic", "Play"),
+    "folder": ("folder-open-symbolic", "Open folder"),
+    "page": ("web-browser-symbolic", "Open video page"),
+    "copy": ("edit-copy-symbolic", "Copy error details"),
+    "remove": ("user-trash-symbolic", "Delete"),
 }
 
 

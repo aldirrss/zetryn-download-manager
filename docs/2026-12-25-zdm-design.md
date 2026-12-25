@@ -118,7 +118,7 @@ allow it without re-encoding, otherwise MKV. **(call)**
 Tabs for Downloading, Done, and Failed; paste-a-link; pause all; settings. Rows
 show thumbnail, title, site, progress, speed, and pause. Finished rows offer play,
 open folder, and delete with confirmation. A desktop notification marks completion.
-Interface text is Indonesian; code, logs, and docs are English. **(call)**
+Everything is English, interface text included. **(changed 2026-12-26 by the owner)**
 
 ### Files
 `/mnt/data/ZDM/Video/<site>/<title> [<id>].<ext>`, with available subtitles and an

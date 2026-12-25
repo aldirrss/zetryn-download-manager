@@ -14,24 +14,24 @@ log = logging.getLogger(__name__)
 
 class SettingsDialog(Adw.PreferencesDialog):
     def __init__(self, app):
-        super().__init__(title="Pengaturan")
+        super().__init__(title="Settings")
         self._app = app
         page = Adw.PreferencesPage()
-        downloads = Adw.PreferencesGroup(title="Unduhan")
-        self._folder = Adw.ActionRow(title="Folder penyimpanan", subtitle=app.settings.output_root,
+        downloads = Adw.PreferencesGroup(title="Downloads")
+        self._folder = Adw.ActionRow(title="Download folder", subtitle=app.settings.output_root,
                                      use_markup=False)
-        choose = Gtk.Button(label="Ubah", valign=Gtk.Align.CENTER)
+        choose = Gtk.Button(label="Change", valign=Gtk.Align.CENTER)
         choose.connect("clicked", self._choose_folder)
         self._folder.add_suffix(choose)
         parallel = Adw.SpinRow.new_with_range(1, 5, 1)
-        parallel.set_title("Unduhan bersamaan")
+        parallel.set_title("Simultaneous downloads")
         parallel.set_value(app.settings.max_parallel)
         parallel.connect("notify::value", lambda row, _: self._set_parallel(int(row.get_value())))
         downloads.add(self._folder)
         downloads.add(parallel)
-        engine = Adw.PreferencesGroup(title="Mesin unduh")
-        self._engine = Adw.ActionRow(title="yt-dlp", subtitle="Memeriksa versi…")
-        self._update = Gtk.Button(label="Perbarui", valign=Gtk.Align.CENTER)
+        engine = Adw.PreferencesGroup(title="Download engine")
+        self._engine = Adw.ActionRow(title="yt-dlp", subtitle="Checking version…")
+        self._update = Gtk.Button(label="Update", valign=Gtk.Align.CENTER)
         self._update.connect("clicked", self._start_update)
         self._engine.add_suffix(self._update)
         engine.add(self._engine)
@@ -42,14 +42,14 @@ class SettingsDialog(Adw.PreferencesDialog):
 
     def _show_version(self) -> None:
         def work():
-            version = engine_version() or "belum terpasang"
-            GLib.idle_add(lambda: self._engine.set_subtitle(f"Versi {version}") and False)
+            version = engine_version() or "not installed"
+            GLib.idle_add(lambda: self._engine.set_subtitle(f"Version {version}") and False)
 
         threading.Thread(target=work, daemon=True).start()
 
     def _start_update(self, _button) -> None:
         self._update.set_sensitive(False)
-        self._engine.set_subtitle("Memperbarui… bisa memakan waktu sekitar satu menit")
+        self._engine.set_subtitle("Updating… this can take about a minute")
         self._app.hold()  # Closing the window must not cut the update short.
 
         def finished(message: str) -> bool:
@@ -60,10 +60,10 @@ class SettingsDialog(Adw.PreferencesDialog):
 
         def work():
             try:
-                message = f"Versi {update(DATA_DIR)} terpasang"
+                message = f"Version {update(DATA_DIR)} installed"
             except Exception:  # Any failure leaves the previous version in use.
                 log.exception("Engine update failed")
-                message = "Gagal memperbarui. Versi lama tetap dipakai."
+                message = "Update failed. The previous version stays in use."
             GLib.idle_add(finished, message)
 
         threading.Thread(target=work, daemon=True).start()
@@ -74,7 +74,7 @@ class SettingsDialog(Adw.PreferencesDialog):
         self._app.queue.set_max_parallel(count)
 
     def _choose_folder(self, _button) -> None:
-        dialog = Gtk.FileDialog(title="Pilih folder penyimpanan",
+        dialog = Gtk.FileDialog(title="Choose the download folder",
                                 initial_folder=Gio.File.new_for_path(self._app.settings.output_root))
 
         def chosen(source, result):

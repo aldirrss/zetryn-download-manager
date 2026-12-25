@@ -108,10 +108,10 @@ class Application(Adw.Application):
 
     def _notify(self, job: Job) -> None:
         done = job.state == State.DONE
-        notification = Gio.Notification.new("Unduhan selesai" if done else "Unduhan gagal")
+        notification = Gio.Notification.new("Download finished" if done else "Download failed")
         notification.set_body(job.title or job.source_url)
         if done:
-            notification.add_button_with_target("Buka folder", "app.show-file", GLib.Variant("s", job.output_path))
+            notification.add_button_with_target("Open folder", "app.show-file", GLib.Variant("s", job.output_path))
         self.send_notification(job.id, notification)
 
     def open_path(self, path: str, folder: bool) -> None:

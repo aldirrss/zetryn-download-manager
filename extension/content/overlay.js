@@ -32,18 +32,18 @@ globalThis.ZDM ??= {};
     @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } .bar { transition: none; } }`;
 
   const ERRORS = {
-    login_required: 'Video ini perlu login atau langganan.',
-    drm: 'Video ini dilindungi DRM, jadi tidak bisa diunduh.',
-    region_blocked: 'Video ini tidak tersedia di wilayah Anda.',
-    unavailable: 'Video tidak tersedia atau sudah dihapus.',
-    link_expired: 'Link video sudah kedaluwarsa. Muat ulang halaman, lalu coba lagi.',
-    network: 'Koneksi bermasalah. Coba lagi.',
-    disk_full: 'Ruang penyimpanan tidak cukup.',
-    storage_missing: 'Drive penyimpanan tidak terpasang.',
-    app_missing: 'Aplikasi Zetryn Download Manager belum terpasang atau tidak bisa dijalankan.',
-    unsupported: 'Player di halaman ini belum didukung.',
-    reloaded: 'Extension baru diperbarui. Muat ulang halaman ini.',
-    unknown: 'Terjadi kesalahan. Coba lagi.',
+    login_required: 'This video needs a login or a subscription.',
+    drm: 'This video is protected by DRM and cannot be downloaded.',
+    region_blocked: 'This video is not available in your region.',
+    unavailable: 'This video is unavailable or was removed.',
+    link_expired: 'The video link has expired. Reload the page and try again.',
+    network: 'Connection problem. Try again.',
+    disk_full: 'Not enough disk space.',
+    storage_missing: 'The storage drive is not connected.',
+    app_missing: 'The Zetryn Download Manager app is not installed or cannot start.',
+    unsupported: 'The player on this page is not supported yet.',
+    reloaded: 'The extension was updated. Reload this page.',
+    unknown: 'Something went wrong. Try again.',
   };
 
   function element(tag, className, text) {
@@ -56,8 +56,8 @@ globalThis.ZDM ??= {};
   function sizeLabel(bytes) {
     if (!bytes) return '';
     const mb = bytes / 1048576;
-    if (mb >= 1024) return `± ${(mb / 1024).toFixed(1).replace('.', ',')} GB`;
-    return `± ${mb < 10 ? mb.toFixed(1).replace('.', ',') : Math.round(mb)} MB`;
+    if (mb >= 1024) return `~${(mb / 1024).toFixed(1)} GB`;
+    return `~${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`;
   }
 
   ZDM.Overlay = class {
@@ -84,7 +84,7 @@ globalThis.ZDM ??= {};
       svg.append(path);
       main.append(svg, 'Download video');
       const close = element('button', 'close', '✕');
-      close.setAttribute('aria-label', 'Sembunyikan untuk video ini');
+      close.setAttribute('aria-label', 'Hide for this video');
       main.addEventListener('click', () => (this.menu.hidden ? this.openMenu() : this.closeMenu()));
       close.addEventListener('click', () => this.actions.dismiss());
       this.bar.append(main, close);
@@ -172,13 +172,13 @@ globalThis.ZDM ??= {};
     fail(reply) {
       this.render(element('div', 'text', ERRORS[reply?.error_code] ?? ERRORS.unknown),
         ...(reply?.error_code === 'login_required'
-          ? [this.item('Pakai login saya di situs ini', '', () => this.run('Membuka…', () => this.actions.login(), () => this.closeMenu()))] : []),
-        ...(reply?.error_code === 'reloaded' ? [] : [this.item('Coba lagi', '', () => this.openMenu())]),
+          ? [this.item('Use my login on this site', '', () => this.run('Opening…', () => this.actions.login(), () => this.closeMenu()))] : []),
+        ...(reply?.error_code === 'reloaded' ? [] : [this.item('Try again', '', () => this.openMenu())]),
         this.disableItem());
     }
 
     disableItem() {
-      return this.item('Matikan tombol di situs ini', '', () => this.actions.disableSite(), 'minor');
+      return this.item('Turn off on this site', '', () => this.actions.disableSite(), 'minor');
     }
 
     /** Runs a request and drops its answer if the menu was closed or moved on meanwhile. */
@@ -191,7 +191,7 @@ globalThis.ZDM ??= {};
     }
 
     openMenu(choice) {
-      this.run('Membaca format…', () => this.actions.probe(choice), (reply) => {
+      this.run('Reading formats…', () => this.actions.probe(choice), (reply) => {
         if (reply.choose) this.showOthers(reply.choose);
         else if (reply.payload.existing) this.showExisting(reply); else this.showFormats(reply, false);
       });
@@ -201,36 +201,36 @@ globalThis.ZDM ??= {};
       const { job_id: jobId, state } = reply.payload.existing;
       const done = state === 'done';
       this.render(element('div', 'title', reply.payload.title),
-        element('div', 'text', done ? 'Video ini sudah pernah diunduh.' : 'Video ini sedang ada di antrean.'),
-        ...(done ? [this.item('Putar', '', () => this.run('Membuka…', () => this.actions.open(jobId), () => this.closeMenu())),
-          this.item('Unduh ulang', 'mengganti yang lama', () => this.showFormats(reply, true))] : []),
-        this.item('Buka ZDM', '', () => this.showApp()));
+        element('div', 'text', done ? 'You already downloaded this video.' : 'This video is already in the queue.'),
+        ...(done ? [this.item('Play', '', () => this.run('Opening…', () => this.actions.open(jobId), () => this.closeMenu())),
+          this.item('Download again', 'replaces the old file', () => this.showFormats(reply, true))] : []),
+        this.item('Open ZDM', '', () => this.showApp()));
     }
 
     showFormats(reply, replace) {
       const { title, heights } = reply.payload;
-      const choose = (format) => () => this.run('Menambahkan…', () => this.actions.enqueue(reply, format, replace), (added) => this.showQueued(added.payload?.existing));
+      const choose = (format) => () => this.run('Adding…', () => this.actions.enqueue(reply, format, replace), (added) => this.showQueued(added.payload?.existing));
       this.render(element('div', 'title', title),
-        this.item('Terbaik', '', choose('best')),
+        this.item('Best', '', choose('best')),
         ...heights.filter(({ height }) => height >= 10).map(({ height, size }) => this.item(`${height}p`, sizeLabel(size), choose(String(height)))),
-        this.item('Audio saja', '', choose('audio')),
-        ...(reply.others?.length ? [this.item('Video lain di halaman ini', `${reply.others.length}`, () => this.showOthers(reply.others))] : []),
+        this.item('Audio only', '', choose('audio')),
+        ...(reply.others?.length ? [this.item('Other videos on this page', `${reply.others.length}`, () => this.showOthers(reply.others))] : []),
         this.disableItem());
     }
 
     showOthers(videos) {
-      this.render(element('div', 'title', 'Pilih video'),
+      this.render(element('div', 'title', 'Choose a video'),
         ...videos.map(({ url, name, kind, size }) => this.item(name.slice(0, 26) || kind, sizeLabel(size) || kind.toUpperCase(), () => this.openMenu(url))));
     }
 
     showQueued(existing) {
       const session = this.session;
-      this.render(element('div', 'text', existing ? 'Sudah ada di ZDM' : '✓ Masuk antrean unduhan'), this.item('Buka ZDM', '', () => this.showApp()));
+      this.render(element('div', 'text', existing ? 'Already in ZDM' : '✓ Added to downloads'), this.item('Open ZDM', '', () => this.showApp()));
       setTimeout(() => session === this.session && this.closeMenu(), 5000);
     }
 
     showApp() {
-      this.run('Membuka…', () => this.actions.show(), () => this.closeMenu());
+      this.run('Opening…', () => this.actions.show(), () => this.closeMenu());
     }
   };
 })();

@@ -30,10 +30,10 @@ def test_expired_link_needs_the_page_again():
 
 
 def test_status_text():
-    assert status(job(State.DOWNLOADING, progress=0.684, speed=4_400_000)) == "tiktok · 68% · 4,2 MB/dtk"
-    assert status(job(State.DOWNLOADING)) == "tiktok · Memulai…"
-    assert status(job(State.PAUSED, progress=0.21)) == "tiktok · Dijeda · 21%"
-    assert status(job(State.PROCESSING)) == "tiktok · Menyelesaikan…"
+    assert status(job(State.DOWNLOADING, progress=0.684, speed=4_400_000)) == "tiktok · 68% · 4.2 MB/s"
+    assert status(job(State.DOWNLOADING)) == "tiktok · Starting…"
+    assert status(job(State.PAUSED, progress=0.21)) == "tiktok · Paused · 21%"
+    assert status(job(State.PROCESSING)) == "tiktok · Finishing…"
     assert status(job(State.FAILED, error_code="drm")) == f"tiktok · {error_text('drm')}"
 
 
@@ -44,9 +44,9 @@ def test_every_error_code_has_its_own_text():
 
 
 def test_size_text():
-    assert [size_text(n) for n in (None, 900_000, 13_000_000, 3_000_000_000)] == ["", "0,9 MB", "12 MB", "2,8 GB"]
+    assert [size_text(n) for n in (None, 900_000, 13_000_000, 3_000_000_000)] == ["", "0.9 MB", "12 MB", "2.8 GB"]
 
 
 def test_video_without_sound_says_so():
-    assert status(job(State.DONE)) == "tiktok · Selesai"
-    assert status(job(State.DONE, silent=True)) == "tiktok · Selesai · Tanpa suara"
+    assert status(job(State.DONE)) == "tiktok · Done"
+    assert status(job(State.DONE, silent=True)) == "tiktok · Done · No sound"
