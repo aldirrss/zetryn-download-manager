@@ -49,6 +49,7 @@ class Job:
     format_choice: str = "best"
     request_headers: dict[str, str] = field(default_factory=dict)
     kind: str = "video"
+    uses_login: bool = False
     state: State = State.QUEUED
     progress: float | None = None
     speed: float | None = None

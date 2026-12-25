@@ -212,7 +212,7 @@ class Download:
     def __init__(self, job: Job, root: Path | str, mount_point: str,
                  tools: Tools | Callable[[], Tools], *,
                  on_progress: Callable, on_processing: Callable, on_finished: Callable,
-                 on_failed: Callable, cookie_file: str | None = None):
+                 on_failed: Callable, cookie_file: Callable[[], str | None] = lambda: None):
         self.job, self.root, self.mount_point, self.tools = job, root, mount_point, tools
         self.on_progress, self.on_processing = on_progress, on_processing
         self.on_finished, self.on_failed = on_finished, on_failed
@@ -289,8 +289,9 @@ class Download:
             "--progress-template",
             f'download:ZDM-PROGRESS {{"id":%(info.format_id)j,"data":%(progress.{PROGRESS_FIELDS})j}}',
             "--print", "after_move:ZDM-FILE %(filepath)j"]
-        if self.cookie_file:
-            command += ["--cookies", self.cookie_file]
+        cookie_file = self.cookie_file()
+        if cookie_file:
+            command += ["--cookies", cookie_file]
         process = self._spawn([*command, "--", self.job.source_url])
         errors: deque[str] = deque(maxlen=60)
         reader = threading.Thread(target=lambda: errors.extend(process.stderr), daemon=True)

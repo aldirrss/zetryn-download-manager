@@ -11,6 +11,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
 from . import engine  # noqa: E402
+from .cookies import CookieJar  # noqa: E402
 from .models import Job, State  # noqa: E402
 from .queue import Queue  # noqa: E402
 from .service import Service  # noqa: E402
@@ -38,6 +39,7 @@ class Application(Adw.Application):
         super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
         self.set_inactivity_timeout(IDLE_EXIT_MS)
         self.settings = Settings.load()
+        self.cookies = CookieJar()
         self.queue: Queue | None = None
         self.service: Service | None = None
         self._holding = False
@@ -47,12 +49,18 @@ class Application(Adw.Application):
         self.queue = Queue(Store(DATA_DIR / "zdm.db"), self._make_download,
                            max_parallel=self.settings.max_parallel,
                            output_root=self.settings.output_root, dispatch=on_main_thread)
+        self.cookies.sweep(self.queue.jobs())
+        self.queue.connect(self.cookies.on_job)
         self.queue.connect(self._on_job_changed)
         self.service = Service(self.queue, self._probe, dispatch=on_main_thread, open_path=self.open_path,
-                               show=self.activate, engine_version=engine_version)
+                               show=self.activate, engine_version=engine_version,
+                               save_cookies=self.cookies.save)
         action = Gio.SimpleAction.new("show-file", GLib.VariantType("s"))
         action.connect("activate", lambda _, path: self.open_path(path.get_string(), True))
         self.add_action(action)
+        leave = Gio.SimpleAction.new("quit", None)
+        leave.connect("activate", lambda *_: self.quit())
+        self.add_action(leave)
 
     def do_activate(self):
         window = self.get_active_window() or Window(self)
@@ -81,10 +89,13 @@ class Application(Adw.Application):
         on_main_thread(handle)
 
     def _probe(self, url, headers, page_url, page_only, cookies):
-        return engine.probe(url, headers, find_tools(), page_url=page_url, page_only=page_only)
+        with self.cookies.temporary(cookies) as cookie_file:
+            return engine.probe(url, headers, find_tools(), page_url=page_url, page_only=page_only,
+                                cookie_file=cookie_file)
 
     def _make_download(self, job: Job, **callbacks):
-        return engine.Download(job, job.output_root, self.settings.mount_point, find_tools, **callbacks)
+        return engine.Download(job, job.output_root, self.settings.mount_point, find_tools,
+                               cookie_file=lambda: self.cookies.require(job), **callbacks)
 
     def _on_job_changed(self, event: str, job: Job) -> None:
         # Downloads keep the app alive after its window is closed.

@@ -7,11 +7,11 @@ from pathlib import Path
 
 from .engine import Tools
 from .models import ErrorCode, ZdmError
+from .updater import engine_python, read_version
 
 APP_ID = os.environ.get("ZDM_APP_ID", "id.zetryn.DownloadManager")
 OBJECT_PATH = "/id/zetryn/DownloadManager"
 DATA_DIR = Path(os.environ.get("ZDM_DATA_DIR") or Path.home() / ".local/share/zdm")
-ENGINE_PYTHON = DATA_DIR / "engine/bin/python"
 
 
 def find_program(candidates) -> str | None:
@@ -34,17 +34,16 @@ def find_tools() -> Tools:
                           if find_program([Path(p).with_name("ffprobe")]))
     if not ffmpeg:
         raise ZdmError(ErrorCode.APP_MISSING, "ffmpeg is not installed")
-    if not ENGINE_PYTHON.exists():
+    python = engine_python(DATA_DIR)
+    if not python.exists():
         raise ZdmError(ErrorCode.APP_MISSING, "The download engine is not installed; run install.sh")
     node = find_program(["/usr/bin/node", "/usr/local/bin/node", home / ".local/bin/node",
                          newest_node(home / ".nvm/versions/node")])
-    return Tools([str(ENGINE_PYTHON), "-m", "yt_dlp"], ffmpeg, node)
+    return Tools([str(python), "-m", "yt_dlp"], ffmpeg, node)
 
 
 def engine_version() -> str:
     try:
-        result = subprocess.run([str(ENGINE_PYTHON), "-m", "yt_dlp", "--ignore-config", "--version"],
-                                capture_output=True, text=True, timeout=20)
-        return result.stdout.strip()
-    except (OSError, subprocess.TimeoutExpired):
+        return read_version(engine_python(DATA_DIR))
+    except (OSError, RuntimeError, subprocess.TimeoutExpired):
         return ""

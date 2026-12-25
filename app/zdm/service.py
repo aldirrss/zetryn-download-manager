@@ -17,9 +17,11 @@ APP_VERSION = "0.1.0"
 
 class Service:
     def __init__(self, queue: Queue, probe: Callable, *, dispatch: Callable, open_path: Callable,
-                 show: Callable, engine_version: Callable):
+                 show: Callable, engine_version: Callable,
+                 save_cookies: Callable):
         self._queue, self._run_probe, self._dispatch = queue, probe, dispatch
         self._open_path, self._show_window, self._engine_version = open_path, show, engine_version
+        self._save_cookies = save_cookies
 
     def handle(self, message, reply: Callable) -> None:
         """Handle one message on the queue's thread; reply(dict) is called exactly once."""
@@ -75,10 +77,12 @@ class Service:
         job = Job(source_url=payload["url"], page_url=payload["page_url"], site=payload["site"],
                   media_id=payload["media_id"], title=payload["title"],
                   thumbnail_url=payload["thumbnail_url"], format_choice=payload["format"],
-                  request_headers=safe_headers(payload["headers"]))
+                  request_headers=safe_headers(payload["headers"]), uses_login=bool(payload.get("cookies")))
         existing = self._queue.find_existing(job)
         if existing and not (payload["replace"] and existing.state == State.DONE):
             return {"job_id": existing.id, "existing": True}
+        if job.uses_login:
+            self._save_cookies(job.id, payload["cookies"])  # Before add(), which may start the job at once.
         return {"job_id": self._queue.add(job).id, "existing": False}
 
     def _open(self, payload: dict) -> None:

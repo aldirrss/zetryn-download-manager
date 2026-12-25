@@ -60,7 +60,7 @@ globalThis.ZDM ??= {};
   }
 
   ZDM.Overlay = class {
-    /** actions: probe(choice), enqueue(result, format, replace), open(jobId), show(), dismiss(), disableSite() */
+    /** actions: probe(choice), enqueue(result, format, replace), open(jobId), show(), login(), dismiss(), disableSite() */
     constructor(actions) {
       this.actions = actions;
       this.video = null;
@@ -170,6 +170,8 @@ globalThis.ZDM ??= {};
 
     fail(reply) {
       this.render(element('div', 'text', ERRORS[reply?.error_code] ?? ERRORS.unknown),
+        ...(reply?.error_code === 'login_required'
+          ? [this.item('Pakai login saya di situs ini', '', () => this.run('Membuka…', () => this.actions.login(), () => this.closeMenu()))] : []),
         ...(reply?.error_code === 'reloaded' ? [] : [this.item('Coba lagi', '', () => this.openMenu())]),
         this.disableItem());
     }

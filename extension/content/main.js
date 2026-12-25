@@ -29,6 +29,7 @@
     enqueue: (reply, format, replace) => send({ type: 'enqueue', source: reply.source, video: reply.payload, format, replace }),
     open: (jobId) => send({ type: 'open', job_id: jobId, target: 'file' }),
     show: () => send({ type: 'show' }),
+    login: () => send({ type: 'login' }),
     dismiss() {
       dismissed.set(overlay.video, identity(overlay.video));
       update();

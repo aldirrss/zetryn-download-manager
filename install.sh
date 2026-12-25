@@ -6,9 +6,9 @@ SOURCE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ID=id.zetryn.DownloadManager
 HOST=id.zetryn.download_manager
 EXTENSION_ID=ojobfnalignpfkgdgkhchaadnbdpjblp
-DATA="${ZDM_DATA_DIR:-$HOME/.local/share/zdm}"
-SHARE="${XDG_DATA_HOME:-$HOME/.local/share}"
-CHROME_HOSTS="${ZDM_CHROME_HOSTS:-$HOME/.config/google-chrome/NativeMessagingHosts}"
+DATA="${ZDM_DATA_DIR:-${HOME:?}/.local/share/zdm}"
+SHARE="${XDG_DATA_HOME:-${HOME:?}/.local/share}"
+CHROME_HOSTS="${ZDM_CHROME_HOSTS:-${HOME:?}/.config/google-chrome/NativeMessagingHosts}"
 PYTHON=/usr/bin/python3
 
 fail() { echo "Error: $1" >&2; exit 1; }
@@ -22,17 +22,15 @@ mkdir -p "$DATA/bin" "$SHARE/applications" "$SHARE/dbus-1/services" \
   "$SHARE/icons/hicolor/scalable/apps" "$CHROME_HOSTS"
 
 # Replace the program files as a whole, so files deleted upstream do not linger.
-rm -rf "$DATA/app.new"
-mkdir "$DATA/app.new"
+rm -rf "${DATA:?}/app.new"
+mkdir "${DATA:?}/app.new"
 cp -r "$SOURCE/app/zdm" "$DATA/app.new/"
-rm -rf "$DATA/app"
-mv "$DATA/app.new" "$DATA/app"
+rm -rf "${DATA:?}/app"
+mv "${DATA:?}/app.new" "$DATA/app"
 
 if [ ! -x "$DATA/engine/bin/python" ]; then
   echo "Installing the download engine..."
-  rm -rf "$DATA/engine"
-  "$PYTHON" -m venv "$DATA/engine"
-  "$DATA/engine/bin/python" -m pip install --quiet --upgrade "yt-dlp[default,curl-cffi]"
+  PYTHONPATH="$DATA/app" "$PYTHON" -m zdm.updater "$DATA" >/dev/null || fail "Could not install yt-dlp"
 fi
 
 for name in zdm zdm-bridge; do

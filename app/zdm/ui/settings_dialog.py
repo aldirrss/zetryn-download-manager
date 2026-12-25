@@ -1,11 +1,15 @@
 """Preferences."""
 
+import logging
 import threading
 
 from gi.repository import Adw, Gio, GLib, Gtk
 
 from ..files import mount_point_of
-from ..tools import engine_version
+from ..tools import DATA_DIR, engine_version
+from ..updater import update
+
+log = logging.getLogger(__name__)
 
 
 class SettingsDialog(Adw.PreferencesDialog):
@@ -27,6 +31,9 @@ class SettingsDialog(Adw.PreferencesDialog):
         downloads.add(parallel)
         engine = Adw.PreferencesGroup(title="Mesin unduh")
         self._engine = Adw.ActionRow(title="yt-dlp", subtitle="Memeriksa versi…")
+        self._update = Gtk.Button(label="Perbarui", valign=Gtk.Align.CENTER)
+        self._update.connect("clicked", self._start_update)
+        self._engine.add_suffix(self._update)
         engine.add(self._engine)
         page.add(downloads)
         page.add(engine)
@@ -37,6 +44,27 @@ class SettingsDialog(Adw.PreferencesDialog):
         def work():
             version = engine_version() or "belum terpasang"
             GLib.idle_add(lambda: self._engine.set_subtitle(f"Versi {version}") and False)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _start_update(self, _button) -> None:
+        self._update.set_sensitive(False)
+        self._engine.set_subtitle("Memperbarui… bisa memakan waktu sekitar satu menit")
+        self._app.hold()  # Closing the window must not cut the update short.
+
+        def finished(message: str) -> bool:
+            self._engine.set_subtitle(message)
+            self._update.set_sensitive(True)
+            self._app.release()
+            return False
+
+        def work():
+            try:
+                message = f"Versi {update(DATA_DIR)} terpasang"
+            except Exception:  # Any failure leaves the previous version in use.
+                log.exception("Engine update failed")
+                message = "Gagal memperbarui. Versi lama tetap dipakai."
+            GLib.idle_add(finished, message)
 
         threading.Thread(target=work, daemon=True).start()
 

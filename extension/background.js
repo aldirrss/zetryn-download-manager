@@ -1,5 +1,6 @@
 // Relays requests from pages to the desktop app, and remembers the media each page has loaded.
 import { addRequest, classify, markStale, rankCandidates } from './lib/candidates.js';
+import { loginSiteFor, toNetscape } from './lib/cookies.js';
 
 const HOST = 'id.zetryn.download_manager';
 const IDLE_MS = 30_000;
@@ -117,11 +118,20 @@ function sourceFor(candidate, sender) {
 
 const describe = ({ url, kind, size }) => ({ url, kind, size, name: new URL(url).pathname.split('/').at(-1) });
 
+/** Returns { cookies } when the owner enabled login for this site, otherwise nothing. */
+async function loginFor(pageUrl) {
+  const { loginSites = [] } = await chrome.storage.local.get('loginSites');
+  const site = loginSiteFor(pageUrl, loginSites);
+  if (!site || !await chrome.permissions.contains({ permissions: ['cookies'] })) return {};
+  const cookies = await chrome.cookies.getAll({ domain: site });
+  return cookies.length ? { cookies: toNetscape(cookies) } : {};
+}
+
 async function probeCandidates(list, others, sender) {
   let last = failure('unsupported');
   for (const candidate of list) {
     const source = sourceFor(candidate, sender);
-    const reply = await request('probe', source);
+    const reply = await request('probe', { ...source, ...await loginFor(source.page_url) });
     if (reply.ok) {
       const title = sender.tab.title || reply.payload.title;
       return { ...reply, payload: { ...reply.payload, title }, source, others: others.filter((c) => c.url !== candidate.url).map(describe) };
@@ -141,7 +151,7 @@ async function probe({ pages, detect, choice }, sender) {
   let last = failure('unsupported');
   for (const url of pages) {
     const source = { url, page_url: url, headers: {} };
-    const reply = await request('probe', { ...source, page_only: true });
+    const reply = await request('probe', { ...source, page_only: true, ...await loginFor(url) });
     if (reply.ok) return { ...reply, source };
     last = reply;
     if (reply.error_code !== 'unsupported') break;
@@ -151,9 +161,9 @@ async function probe({ pages, detect, choice }, sender) {
   return list.length ? probeCandidates(list.slice(0, 3), list, sender) : last;
 }
 
-function enqueue({ source, video, format, replace }) {
+async function enqueue({ source, video, format, replace }) {
   const { site, media_id, title, thumbnail_url } = video;
-  return request('enqueue', { ...source, site, media_id, title, thumbnail_url, format, replace });
+  return request('enqueue', { ...source, site, media_id, title, thumbnail_url, format, replace, ...await loginFor(source.page_url) });
 }
 
 const HANDLERS = {
@@ -162,6 +172,11 @@ const HANDLERS = {
   open: ({ job_id, target }) => request('open', { job_id, target }),
   show: () => request('show'),
   ping: () => request('ping'),
+  login: async (_message, { url }) => {
+    const site = encodeURIComponent(new URL(url).hostname);
+    await chrome.tabs.create({ url: chrome.runtime.getURL(`options.html?login=${site}`) });
+    return { ok: true };
+  },
 };
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {

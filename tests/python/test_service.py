@@ -29,6 +29,8 @@ def bench(tmp_path):
         opened, shown = [], []
         result = ProbeResult("https://a.example/v", "s", "1", "T", "", [{"height": 720, "size": 5}])
 
+        saved = {}
+
         def probe(self, url, headers, page_url, page_only, cookies):
             if isinstance(self.result, Exception):
                 raise self.result
@@ -45,7 +47,8 @@ def bench(tmp_path):
     bench = Bench()
     bench.service = Service(bench.queue, bench.probe, dispatch=lambda f, *a: f(*a),
                             open_path=lambda path, folder: bench.opened.append((path, folder)),
-                            show=lambda: bench.shown.append(1), engine_version=lambda: "2026.1")
+                            show=lambda: bench.shown.append(1),
+                            save_cookies=bench.saved.__setitem__, engine_version=lambda: "2026.1")
     return bench
 
 
@@ -122,3 +125,14 @@ def test_slow_probe_does_not_block_other_requests(bench, monkeypatch):
                           "payload": {"url": "https://a.example/v", "page_url": "", "headers": {}}}, replies.append)
     assert bench.ask("ping")["ok"] and replies == []
     release.set()
+
+
+def test_cookies_are_kept_apart_from_the_job(bench, tmp_path):
+    job_id = bench.ask("enqueue", {**ENQUEUE, "cookies": "TOP-SECRET"})["payload"]["job_id"]
+    assert bench.saved == {job_id: "TOP-SECRET"} and bench.queue.get(job_id).uses_login
+    assert b"TOP-SECRET" not in b"".join(p.read_bytes() for p in tmp_path.glob("db*"))
+
+
+def test_jobs_without_login_save_no_cookies(bench):
+    job_id = bench.ask("enqueue", ENQUEUE)["payload"]["job_id"]
+    assert bench.saved == {} and not bench.queue.get(job_id).uses_login

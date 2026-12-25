@@ -92,3 +92,14 @@ def test_installer_can_run_twice_and_ids_agree(home):
     host = json.loads((tmp_path / "hosts/id.zetryn.download_manager.json").read_text())
     key = json.loads((PROJECT / "packaging/extension_key.json").read_text())
     assert host["allowed_origins"] == [f"chrome-extension://{EXTENSION_ID}/"] and key["id"] == EXTENSION_ID
+
+
+def test_uninstall_leaves_only_the_videos(home):
+    tmp_path, env = home
+    video = tmp_path / "out/Video/s/v.mp4"
+    video.parent.mkdir(parents=True)
+    video.write_text("x")
+    subprocess.run([PROJECT / "uninstall.sh"], env=env, check=True, capture_output=True)
+    assert video.exists()
+    left = [p for name in ("zdm", "share", "hosts", "config/zdm") for p in (tmp_path / name).rglob("*") if p.is_file()]
+    assert [p for p in left if p.name != "mimeinfo.cache"] == []
