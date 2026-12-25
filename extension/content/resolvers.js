@@ -25,9 +25,13 @@ globalThis.ZDM ??= {};
     return link ? watch(new URL(link).searchParams.get('v')) : null;
   }
 
-  function bstation(_video, location) {
-    const page = location.pathname.match(/^(\/[a-z]{2})?\/(video\/\d+|play\/\d+(\/\d+)?)/)?.[0];
-    return page ? `https://www.bilibili.tv${page}` : null;
+  function bstation(video, location) {
+    const page = (path) => path.match(/^(\/[a-z]{2})?\/(video\/\d+|play\/\d+\/\d+)/)?.[0];
+    // A series page plays an episode that only its episode list names.
+    const series = location.pathname.match(/\/play\/\d+(?=\/?$)/)?.[0];
+    const active = series && video.ownerDocument.querySelector(`a.ep-item--active[href*="${series}/"]`);
+    const path = page(active ? active.getAttribute('href') : location.pathname);
+    return path ? `https://www.bilibili.tv${path}` : null;
   }
 
   const RESOLVERS = [

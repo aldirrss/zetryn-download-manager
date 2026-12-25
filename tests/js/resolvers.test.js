@@ -68,6 +68,16 @@ test('Bstation video and episode pages', () => {
   assert.equal(resolve('https://www.bilibili.tv/id', '<video></video>'), null);
 });
 
+test('a Bstation series page means the episode it is playing, never the whole series', () => {
+  const episodes = `<video></video><div class="ep-list">
+    <a class="ep-item" href="/id/play/2432940/31524599?bstar_from=x">E1</a>
+    <a class="ep-item ep-item--active" href="/id/play/2432940/31524678?bstar_from=x">E2</a></div>`;
+  assert.equal(resolve('https://www.bilibili.tv/id/play/2432940', episodes),
+    'https://www.bilibili.tv/id/play/2432940/31524678');
+  assert.equal(resolve('https://www.bilibili.tv/id/play/999', episodes), null);
+  assert.equal(resolve('https://www.bilibili.tv/id/play/2432940', '<video></video>'), null);
+});
+
 test('other sites have no resolver, including look-alike hosts', () => {
   for (const host of ['example.com', 'nottiktok.com', 'youtube.com.evil.example']) {
     assert.equal(hasResolver(host), false);
