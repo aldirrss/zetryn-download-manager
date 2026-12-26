@@ -18,6 +18,7 @@ from .service import Service  # noqa: E402
 from .settings import Settings  # noqa: E402
 from .store import Store  # noqa: E402
 from .tools import APP_ID, DATA_DIR, OBJECT_PATH, engine_version, find_tools  # noqa: E402
+from .ui.file_info import FileInfoWindow  # noqa: E402
 from .ui.window import Window  # noqa: E402
 
 VERSION = "0.2.0"  # Keep equal to the extension manifest.
@@ -52,13 +53,14 @@ class Application(Adw.Application):
         self.queue = Queue(Store(DATA_DIR / "zdm.db"), self._make_download,
                            max_parallel=self.settings.max_parallel,
                            output_root=self.settings.output_root,
-                           mount_point=self.settings.mount_point, dispatch=on_main_thread)
+                           mount_point=self.settings.mount_point, dispatch=on_main_thread,
+                           place=self.settings.place)
         self.cookies.sweep(self.queue.jobs())
         self.queue.connect(self.cookies.on_job)
         self.queue.connect(self._on_job_changed)
         self.service = Service(self.queue, self._probe, dispatch=on_main_thread, open_path=self.open_path,
                                show=self.activate, engine_version=engine_version,
-                               save_cookies=self.cookies.save)
+                               save_cookies=self.cookies.save, ask_first=self._ask_first)
         action = Gio.SimpleAction.new("show-file", GLib.VariantType("s"))
         action.connect("activate", lambda _, path: self.open_path(path.get_string(), True))
         self.add_action(action)
@@ -66,9 +68,24 @@ class Application(Adw.Application):
         leave.connect("activate", lambda *_: self.quit())
         self.add_action(leave)
 
+    def main_window(self) -> Window | None:
+        return next((window for window in self.get_windows() if isinstance(window, Window)), None)
+
     def do_activate(self):
-        window = self.get_active_window() or Window(self)
-        window.present()
+        (self.main_window() or Window(self)).present()
+
+    def _ask_first(self, job: Job, heights: list[dict], add) -> bool:
+        if not self.settings.ask_first:
+            return False
+        for window in self.get_windows():
+            if isinstance(window, FileInfoWindow) and window.is_for(job):
+                window.close()  # Asked again, perhaps for another quality.
+        question = FileInfoWindow(self, job, heights, add)
+        parent = self.main_window()
+        if parent and parent.is_active():
+            question.set_transient_for(parent)
+        question.present()
+        return True
 
     def do_dbus_register(self, connection, object_path):
         node = Gio.DBusNodeInfo.new_for_xml(INTERFACE)

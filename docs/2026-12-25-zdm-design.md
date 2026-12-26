@@ -121,10 +121,10 @@ open folder, and delete with confirmation. A desktop notification marks completi
 Everything is English, interface text included. **(changed 2026-12-26 by the owner)**
 
 ### Files
-`<videos folder>/ZDM/Video/<site>/<title> [<id>].<ext>`, with available subtitles and an
-info JSON (title, creator, date, source URL) beside it. The owner chose
-`<videos folder>/ZDM/`; the `Video` level is there so later file types get sibling
-folders **(call)**. The root is configurable. If the drive is not mounted, jobs
+`~/ZDM/videos/<site>/<title> [<id>].<ext>`, or `~/ZDM/audio/<site>/` for audio only, with
+available subtitles and an info JSON (title, creator, date, source URL) beside it.
+**(changed 2026-12-26 by the owner; before that `<videos folder>/ZDM/Video/<site>/`)**
+Later file types get sibling folders. The root is configurable. If the drive is not mounted, jobs
 fail with a clear message and never write to the bare mount point.
 Non-automatic subtitles are saved in all languages offered. **(call)** A job is
 refused when the known size would leave less than 2 GB free. **(call)**

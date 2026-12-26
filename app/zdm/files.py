@@ -13,10 +13,15 @@ MIN_FREE_BYTES = 2 * 1024**3
 # Filesystems allow 255 bytes; the rest is room for suffixes added while downloading.
 MAX_STEM_BYTES = 200
 MAX_ID_CHARS = 64
-KIND_FOLDERS = {"video": "Video"}
+CATEGORY_FOLDERS = {"video": "videos", "audio": "audio"}
+OLD_FOLDER = "Video"  # For jobs from before each one kept its own folder.
 BACKUP_FOLDER = ".zdm-old"
 PARTIAL = re.compile(r"\.part(-|$)|\.ytdl$|^\.zdm-tmp\."
                      r"|^\.f[\w-]+\.(mp4|m4a|webm|mkv|mka|ts|flv|mp3|ogg|opus|aac)$")
+_MEDIA = r"(?:mp4|mkv|webm|m4a|m4v|mov|avi|3gp|flv|ts|mka|mp3|opus|ogg|aac|flac|wav)"
+# What ZDM adds to a name. A name typed by the owner has no ID, so files of others may start with it too.
+OWN = re.compile(rf"^\.(?:(?:f(?=[\w-]*\d)[\w-]+|temp|zdm-tmp)\.)?{_MEDIA}(?:\.part(?:-.*)?|\.ytdl)?$"
+                 r"|^\.info\.json$|^\.[\w-]+\.(?:vtt|srt|ass|ssa|ttml|srv\d|json3|lrc)(?:\.part)?$")
 
 
 def _clean(text: str) -> str:
@@ -38,14 +43,35 @@ def _safe_id(media_id: str) -> str:
     return f"{cleaned[:MAX_ID_CHARS - 13]}-{digest}".lstrip("-")
 
 
-def safe_output_path(job: Job, root: Path | str) -> Path:
-    """Return the output path without its extension."""
-    site = re.sub(r"[^a-z0-9.-]+", "-", job.site.lower()).strip(".-")[:60] or "other"
+def category(job: Job) -> str:
+    return "audio" if job.format_choice == "audio" else job.kind
+
+
+def _site_folder(job: Job) -> str:
+    return re.sub(r"[^a-z0-9.-]+", "-", job.site.lower()).strip(".-")[:60] or "other"
+
+
+def default_folder(job: Job, root: Path | str) -> Path:
+    return Path(root) / CATEGORY_FOLDERS[category(job)] / _site_folder(job)
+
+
+def default_name(job: Job) -> str:
     suffix = f" [{_safe_id(job.media_id or job.source_url)}]"
     if job.format_choice == "audio":
         suffix = " (audio)" + suffix
     title = _truncate(_clean(job.title), MAX_STEM_BYTES - len(suffix)) or "video"
-    return Path(root) / KIND_FOLDERS[job.kind] / site / (title + suffix)
+    return title + suffix
+
+
+def clean_name(text: str) -> str:
+    """Make a name typed by the owner safe to use. Empty when nothing usable is left."""
+    return _truncate(_clean(text), MAX_STEM_BYTES)
+
+
+def safe_output_path(job: Job, root: Path | str) -> Path:
+    """Return the output path without its extension."""
+    folder = Path(job.folder) if job.folder else Path(root) / OLD_FOLDER / _site_folder(job)
+    return folder / (clean_name(job.file_name) or default_name(job))
 
 
 def mount_point_of(path: Path | str) -> str:
@@ -70,25 +96,27 @@ def check_storage(root: Path | str, size: int | None, mount_point: str) -> None:
         raise ZdmError(ErrorCode.DISK_FULL, f"Less than 2 GB would remain on {mount_point}")
 
 
-def _job_files(job: Job) -> list[Path]:
+def job_files(job: Job) -> list[Path]:
+    """Files under this job's name, finished or not, whoever wrote them."""
     stem = safe_output_path(job, job.output_root)
     root = Path(job.output_root).resolve()
     folder = stem.parent.resolve()
     if not folder.is_relative_to(root) or not folder.is_dir():
         return []
     return [file for file in folder.iterdir()
-            if file.name.startswith(stem.name + ".") and (file.is_file() or file.is_symlink())]
+            if file.name.startswith(stem.name + ".") and (file.is_file() or file.is_symlink())
+            and (not job.file_name or OWN.search(file.name[len(stem.name):]))]
 
 
 def finished_files(job: Job) -> list[Path]:
     """Files under this job's name that are complete, whoever wrote them."""
     skip = len(safe_output_path(job, job.output_root).name)
-    return [file for file in _job_files(job) if not PARTIAL.search(file.name[skip:])]
+    return [file for file in job_files(job) if not PARTIAL.search(file.name[skip:])]
 
 
 def delete_job_files(job: Job) -> None:
     """Delete everything this job wrote, partial data included, but not the files it was to replace."""
-    for file in _job_files(job):
+    for file in job_files(job):
         if str(file) not in job.replaced_files:
             file.unlink()
 

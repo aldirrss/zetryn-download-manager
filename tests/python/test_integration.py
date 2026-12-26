@@ -26,7 +26,7 @@ def home(tmp_path):
     python.chmod(0o755)
     config = tmp_path / "config/zdm/settings.json"
     config.parent.mkdir(parents=True)
-    config.write_text(json.dumps({"output_root": str(tmp_path / "out"), "mount_point": "/"}))
+    config.write_text(json.dumps({"output_root": str(tmp_path / "out"), "mount_point": "/", "ask_first": False}))
     bus_config = tmp_path / "bus.conf"
     bus_config.write_text(
         f'<busconfig><type>session</type><listen>unix:tmpdir={tmp_path}</listen>'
@@ -63,10 +63,7 @@ def ask(process, type_, payload=None):
     return read_frame(process.stdout)
 
 
-def test_download_continues_after_chrome_goes_away(home, server):
-    tmp_path, env = home
-    server.delay = 0.05
-    process = bridge(tmp_path, env)
+def click_download(process, server):
     source = {"url": f"{server.url}/movie.mp4", "page_url": "https://www.site.example/w", "headers": {}}
     assert ask(process, "ping")["payload"]["engine_version"]
     found = ask(process, "probe", source)
@@ -75,13 +72,32 @@ def test_download_continues_after_chrome_goes_away(home, server):
         **source, "format": "best", "replace": False,
         **{k: found["payload"][k] for k in ("site", "media_id", "title", "thumbnail_url")}})
     assert reply["ok"], reply
+    return reply["payload"]
+
+
+def test_download_continues_after_chrome_goes_away(home, server):
+    tmp_path, env = home
+    server.delay = 0.05
+    process = bridge(tmp_path, env)
+    assert click_download(process, server)["job_id"]
     process.kill()
     process.wait()
     deadline = time.time() + 40
-    while not list(tmp_path.glob("out/Video/site.example/*.info.json")):
+    while not list(tmp_path.glob("out/videos/site.example/*.info.json")):
         assert time.time() < deadline, (tmp_path / "zdm/app.log").read_text()
         time.sleep(0.2)
-    assert len(list(tmp_path.glob("out/Video/site.example/*.mp4"))) == 1
+    assert len(list(tmp_path.glob("out/videos/site.example/*.mp4"))) == 1
+
+
+def test_a_click_only_asks_when_the_owner_wants_that(home, server):
+    tmp_path, env = home
+    (tmp_path / "config/zdm/settings.json").write_text(json.dumps({"output_root": str(tmp_path / "out")}))
+    process = bridge(tmp_path, env)
+    assert click_download(process, server) == {"job_id": "", "existing": False, "asking": True}
+    assert ask(process, "ping")["ok"], "the app still answers while it asks"
+    process.kill()
+    process.wait()
+    assert (tmp_path / "zdm/app.log").read_text() == "" and not (tmp_path / "out").exists()
 
 
 def test_bridge_refuses_other_extensions(home):
@@ -99,7 +115,7 @@ def test_installer_can_run_twice_and_ids_agree(home):
 
 def test_uninstall_leaves_only_the_videos(home):
     tmp_path, env = home
-    video = tmp_path / "out/Video/s/v.mp4"
+    video = tmp_path / "out/videos/s/v.mp4"
     video.parent.mkdir(parents=True)
     video.write_text("x")
     subprocess.run([PROJECT / "uninstall.sh"], env=env, check=True, capture_output=True)

@@ -313,6 +313,67 @@ def test_job_remembers_its_drive_when_the_folder_setting_changes(bench):
     assert job.mount_point == "/old" and bench.add("b").mount_point == "/new"
 
 
+def test_new_jobs_get_their_folder_and_keep_it(bench):
+    job = bench.add("a")
+    assert job.folder == str(bench.root / "videos/s")
+    assert bench.add("b", format_choice="audio").folder == str(bench.root / "audio/s")
+    bench.open()
+    assert bench.queue.get(job.id).folder == job.folder
+
+
+def test_a_chosen_folder_wins_over_a_remembered_one(bench):
+    bench.queue._place = lambda job: setattr(job, "folder", "/remembered")
+    assert bench.add("a").folder == "/remembered"
+    assert bench.add("b", folder="/chosen", output_root="/chosen").folder == "/chosen"
+
+
+def test_partial_files_of_jobs_from_older_versions_are_still_found(bench):
+    old = Job(source_url="u", site="s", media_id="a", title="a", state=State.PAUSED, output_root=str(bench.root))
+    Store(bench.db).save(old)
+    partial = bench.root / "Video/s/a [a].mp4.part"
+    partial.parent.mkdir(parents=True)
+    partial.write_text("x")
+    bench.open()
+    bench.queue.remove(old.id)
+    assert not partial.exists()
+
+
+def test_download_later_waits_for_the_owner(bench):
+    job = bench.queue.add(Job(source_url="u", site="s", media_id="a", title="a"), start=False)
+    bench.add("b")
+    assert job.state == State.PAUSED and bench.running() == ["b"]
+    bench.queue.resume(job.id)
+    assert bench.running() == ["b", "a"]
+
+
+def named(bench, name, media_id="new", **extra):
+    return Job(source_url="u", site="s", media_id=media_id, title="T", folder=str(bench.root),
+               output_root=str(bench.root), file_name=name, **extra)
+
+
+def test_a_name_in_use_is_noticed(bench):
+    bench.root.mkdir()
+    (bench.root / "Holiday.mp4").write_text("mine")
+    (bench.root / "Notes.txt").write_text("mine")
+    assert bench.queue.name_taken(named(bench, "Holiday"))
+    assert not bench.queue.name_taken(named(bench, "Notes")), "ZDM would not touch a text file"
+    bench.queue.add(named(bench, "Waiting", "other"), start=False)
+    assert bench.queue.name_taken(named(bench, "Waiting")), "another job will write this file"
+    assert not bench.queue.name_taken(named(bench, ""))
+
+
+def test_the_same_video_may_replace_its_own_file_under_the_same_name(bench):
+    old = bench.queue.add(named(bench, "Holiday"))
+    file = make_files(bench, old, ".mp4")
+    bench.downloads[-1].finish(str(file))
+    again = named(bench, "Holiday", format_choice="480")
+    assert not bench.queue.name_taken(again)
+    bench.queue.add(again)
+    file.write_text("new")
+    bench.downloads[-1].finish(str(file))
+    assert file.read_text() == "new" and bench.queue.jobs() == [again]
+
+
 def test_finished_job_remembers_missing_sound(bench):
     bench.add("a")
     bench.downloads[0].finish(silent=True)

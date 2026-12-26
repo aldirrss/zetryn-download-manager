@@ -131,6 +131,75 @@ def steps():
     yield
     check("window closed", app.get_active_window(), None)
     check("listener removed", window._on_change in queue._listeners, False)
+    yield from asking(queue)
+
+
+def ask(number, **extra):
+    """Ask about a new download as a click in Chrome does. Return its window and what was answered."""
+    answers = []
+    new = job(number, "Harbour at dawn", State.QUEUED, **extra)
+    heights = [{"height": 1080, "size": 300 * MB}, {"height": 720, "size": 142 * MB}]
+    check("asks", app._ask_first(new, heights, answers.append), True)
+    return new, app.get_active_window(), answers
+
+
+def asking(queue):
+    root = Path(app.settings.output_root)
+    new, question, answers = ask(5, format_choice="720")
+    yield
+    snap("file-info")
+    check("only the question opens", app.main_window(), None)
+    check("suggested name", question._name.get_text(), "Harbour at dawn [5]")
+    check("suggested folder", new.folder, str(root / "videos/youtube.com"))
+    check("details", question._details.get_label().startswith("720p     Size: 142 MB     Free: "), True)
+    check("nothing to remember yet", question._remember.get_sensitive(), False)
+    question._category.set_selected(1)
+    check("audio", (new.format_choice, new.folder), ("audio", str(root / "audio/youtube.com")))
+    check("audio name", question._name.get_text(), "Harbour at dawn (audio) [5]")
+    question._category.set_selected(0)
+    check("back to video", (new.format_choice, question._name.get_text()), ("720", "Harbour at dawn [5]"))
+
+    ours = folder / "chosen"
+    ours.mkdir()
+    (ours / "Holiday.mp4").write_text("mine")
+    question._folder.set_text(str(ours))
+    for typed, fine in (("", False), ("Holiday", False), ("Holiday.mp4", False), ("Holiday 2.mp4", True)):
+        question._name.set_text(typed)
+        check(f"name {typed!r}", question._start.get_sensitive(), fine)
+        check(f"complaint about {typed!r}", question._problem.get_visible(), not fine)
+        if typed == "Holiday":
+            yield
+            snap("file-info-problem")
+    for typed in ("", "relative", "/proc/nope", str(finished), "/tmp/$HOME"):
+        question._folder.set_text(typed)
+        check(f"folder {typed!r}", question._later.get_sensitive(), False)
+    question._folder.set_text(str(ours))
+    question._remember.set_active(True)
+    question._start.emit("clicked")
+    yield
+    check("started", answers, [True])
+    check("choice", (new.folder, new.output_root, new.file_name), (str(ours), str(ours), "Holiday 2"))
+    check("question closed", app.get_active_window(), None)
+    check("remembered", app.settings.folders["video"]["folder"], str(ours))
+
+    new, question, answers = ask(6)
+    _, second, _ = ask(6, format_choice="720")
+    yield
+    check("asking again replaces the question", app.get_windows(), [second])
+    check("remembered folder is suggested", new.folder, str(ours))
+    second.close()
+    yield
+    check("cancelled", (answers, len(queue.jobs())), ([], 2))
+
+    new, question, answers = ask(7)
+    question._folder.set_text(str(root / "videos/youtube.com"))
+    question._remember.set_active(True)
+    question._later.emit("clicked")
+    yield
+    check("later", (answers, new.file_name), ([False], ""))
+    check("the usual folder is not pinned to one site", app.settings.folders, {})
+    app.settings.ask_first = False
+    check("does not ask", app._ask_first(new, [], answers.append), False)
 
 
 run = steps()

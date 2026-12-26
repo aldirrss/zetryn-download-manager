@@ -58,7 +58,18 @@ def error_text(code: str) -> str:
 
 
 def name(job: Job) -> str:
-    return (job.title or job.source_url) + os.path.splitext(job.output_path)[1]
+    return (job.file_name or job.title or job.source_url) + os.path.splitext(job.output_path)[1]
+
+
+def quality(job: Job, heights: list[dict]) -> tuple[str, int | None]:
+    """Return the chosen quality in words, and its estimated size if the site told it."""
+    if is_audio(job):
+        return "Audio only", None
+    if job.format_choice == "best":
+        best = heights[0] if heights else {}
+        return (f"Best ({best['height']}p)" if best else "Best"), best.get("size")
+    size = next((h["size"] for h in heights if str(h["height"]) == job.format_choice), None)
+    return f"{job.format_choice}p", size
 
 
 def size_text(size: float | None) -> str:

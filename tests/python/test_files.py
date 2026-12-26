@@ -98,6 +98,33 @@ def test_delete_refuses_a_site_folder_linked_outside_the_root(tmp_path):
     assert victim.exists()
 
 
+def test_each_category_has_its_own_folder_per_site(tmp_path):
+    assert files.default_folder(job(), tmp_path) == tmp_path / "videos/tiktok"
+    song = Job(source_url="u", site="tiktok", title="A", media_id="1", format_choice="audio")
+    assert files.default_folder(song, tmp_path) == tmp_path / "audio/tiktok"
+    assert files.default_folder(job(site="../../x"), tmp_path).parent == tmp_path / "videos"
+
+
+@pytest.mark.parametrize("typed,used", [
+    ("Holiday", "Holiday"), ("../../etc/x", "etc x"), (" .hidden. ", "hidden"), ("$HOME", "＄HOME"), ("🎬" * 300, "🎬" * 50),
+])
+def test_chosen_name_and_folder_are_used_safely(tmp_path, typed, used):
+    mine = Job(source_url="u", site="s", title="T", media_id="1", folder=str(tmp_path / "here"), file_name=typed)
+    assert safe_output_path(mine, tmp_path) == tmp_path / "here" / used
+
+
+def test_a_chosen_name_leaves_files_of_others_alone(tmp_path):
+    mine = Job(source_url="u", site="s", title="T", media_id="1", folder=str(tmp_path), output_root=str(tmp_path),
+               file_name="Holiday")
+    own = [".mp4", ".en.vtt", ".info.json", ".f137.mp4.part", ".mp4.part-Frag3.part", ".mp4.ytdl", ".temp.mkv",
+           ".zdm-tmp.mp4", ".fhls-3000.mp4"]
+    others = [".txt", ".2024.mp4", ".final.mp4", ".backup.mp4.part", ".zip", ".mp4.torrent"]
+    for suffix in own + others:
+        (tmp_path / f"Holiday{suffix}").write_text("x")
+    files.delete_job_files(mine)
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(f"Holiday{s}" for s in others)
+
+
 def test_title_cannot_expand_environment_variables(tmp_path):
     assert "$" not in safe_output_path(job("What is $HOME in ${SHELL}"), tmp_path).name
 

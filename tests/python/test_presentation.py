@@ -10,6 +10,7 @@ from zdm.ui.presentation import (
     error_text,
     in_category,
     name,
+    quality,
     size_text,
     status,
     time_left,
@@ -67,6 +68,16 @@ def test_name_shows_the_real_file_type_once_known():
     assert name(job(State.DOWNLOADING, title="Clip v1.5")) == "Clip v1.5"
     assert name(job(State.DONE, title="Clip v1.5", output_path="/x/Clip v1.5 [1].mp4")) == "Clip v1.5.mp4"
     assert name(job(State.QUEUED)) == "https://a.example/v"
+    assert name(job(State.DONE, title="Clip", file_name="Mine", output_path="/x/Mine.mp4")) == "Mine.mp4"
+
+
+def test_quality_in_words():
+    heights = [{"height": 1080, "size": 900}, {"height": 720, "size": 500}]
+    assert quality(job(State.QUEUED), heights) == ("Best (1080p)", 900)
+    assert quality(job(State.QUEUED), []) == ("Best", None)
+    assert quality(job(State.QUEUED, format_choice="720"), heights) == ("720p", 500)
+    assert quality(job(State.QUEUED, format_choice="480"), heights) == ("480p", None)
+    assert quality(job(State.QUEUED, format_choice="audio"), heights) == ("Audio only", None)
 
 
 def test_size_text():

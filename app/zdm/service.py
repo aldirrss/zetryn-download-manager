@@ -13,15 +13,19 @@ from .queue import Queue
 
 log = logging.getLogger(__name__)
 APP_VERSION = "0.1.0"
+KEPT_HEIGHTS = 50
 
 
 class Service:
     def __init__(self, queue: Queue, probe: Callable, *, dispatch: Callable, open_path: Callable,
                  show: Callable, engine_version: Callable,
-                 save_cookies: Callable):
+                 save_cookies: Callable, ask_first: Callable = lambda job, heights, add: False):
+        """ask_first(job, heights, add) returns True if it asks the owner, and calls add(start) once they agree."""
         self._queue, self._run_probe, self._dispatch = queue, probe, dispatch
         self._open_path, self._show_window, self._engine_version = open_path, show, engine_version
-        self._save_cookies = save_cookies
+        self._save_cookies, self._ask_first = save_cookies, ask_first
+        # Qualities and sizes of the videos looked at last, to show when asking.
+        self._heights: dict[tuple[str, str], list[dict]] = {}
 
     def handle(self, message, reply: Callable) -> None:
         """Handle one message on the queue's thread; reply(dict) is called exactly once."""
@@ -65,6 +69,10 @@ class Service:
         return lambda: self._describe(result)
 
     def _describe(self, result) -> dict:
+        self._heights.pop((result.site, result.media_id), None)
+        self._heights[result.site, result.media_id] = result.heights
+        if len(self._heights) > KEPT_HEIGHTS:
+            del self._heights[next(iter(self._heights))]
         existing = self._queue.find_existing(Job(result.url, site=result.site, media_id=result.media_id))
         return {**asdict(result),
                 "existing": existing and {"job_id": existing.id, "state": str(existing.state)}}
@@ -87,9 +95,16 @@ class Service:
                 self._save_cookies(unfinished.id, payload["cookies"])
             self._queue.renew(unfinished, job)
             return {"job_id": unfinished.id, "existing": False}
-        if job.uses_login:
-            self._save_cookies(job.id, payload["cookies"])  # Before add(), which may start the job at once.
-        return {"job_id": self._queue.add(job).id, "existing": False}
+
+        def add(start: bool = True) -> None:
+            if job.uses_login:
+                self._save_cookies(job.id, payload["cookies"])  # Before add(), which may start the job at once.
+            self._queue.add(job, start)
+
+        if self._ask_first(job, self._heights.get((job.site, job.media_id), []), add):
+            return {"job_id": "", "existing": False, "asking": True}
+        add()
+        return {"job_id": job.id, "existing": False}
 
     def _open(self, payload: dict) -> None:
         job = self._queue.get(payload["job_id"])

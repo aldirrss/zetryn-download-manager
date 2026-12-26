@@ -30,6 +30,13 @@ def bench(tmp_path):
         result = ProbeResult("https://a.example/v", "s", "1", "T", "", [{"height": 720, "size": 5}])
 
         saved = {}
+        asked = None  # A list when the owner wants to be asked first.
+
+        def ask_first(self, job, heights, add):
+            if self.asked is None:
+                return False
+            self.asked.append((job, heights, add))
+            return True
 
         def probe(self, url, headers, page_url, page_only, cookies):
             if isinstance(self.result, Exception):
@@ -48,7 +55,8 @@ def bench(tmp_path):
     bench.service = Service(bench.queue, bench.probe, dispatch=lambda f, *a: f(*a),
                             open_path=lambda path, folder: bench.opened.append((path, folder)),
                             show=lambda: bench.shown.append(1),
-                            save_cookies=bench.saved.__setitem__, engine_version=lambda: "2026.1")
+                            save_cookies=bench.saved.__setitem__, engine_version=lambda: "2026.1",
+                            ask_first=bench.ask_first)
     return bench
 
 
@@ -136,6 +144,27 @@ def test_cookies_are_kept_apart_from_the_job(bench, tmp_path):
 def test_jobs_without_login_save_no_cookies(bench):
     job_id = bench.ask("enqueue", ENQUEUE)["payload"]["job_id"]
     assert bench.saved == {} and not bench.queue.get(job_id).uses_login
+
+
+def test_nothing_is_added_or_saved_until_the_owner_agrees(bench):
+    bench.asked = []
+    bench.ask("probe", {"url": "https://a.example/v", "page_url": "", "headers": {}})
+    reply = bench.ask("enqueue", {**ENQUEUE, "cookies": "C"})
+    assert reply["payload"] == {"job_id": "", "existing": False, "asking": True}
+    assert bench.queue.jobs() == [] and bench.saved == {}
+    (job, heights, add), = bench.asked
+    assert job.title == "T" and heights == [{"height": 720, "size": 5}]
+    add(False)
+    assert bench.queue.jobs() == [job] and job.state == State.PAUSED and bench.saved == {job.id: "C"}
+
+
+def test_a_video_already_in_the_list_needs_no_question(bench):
+    job_id = bench.ask("enqueue", ENQUEUE)["payload"]["job_id"]
+    bench.asked = []
+    assert bench.ask("enqueue", ENQUEUE)["payload"] == {"job_id": job_id, "existing": True}
+    bench.queue.pause(job_id)
+    assert bench.ask("enqueue", ENQUEUE)["payload"] == {"job_id": job_id, "existing": False}
+    assert bench.asked == []
 
 
 def test_clicking_again_continues_a_failed_job_with_fresh_login(bench):

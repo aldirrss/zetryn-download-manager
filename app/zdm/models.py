@@ -55,6 +55,9 @@ class Job:
     speed: float | None = None
     size: int = 0
     output_path: str = ""
+    # Empty in jobs from before the folder and the name could be chosen.
+    folder: str = ""
+    file_name: str = ""
     output_root: str = ""
     # The drive that must be present, since the folder setting may change later.
     mount_point: str = ""

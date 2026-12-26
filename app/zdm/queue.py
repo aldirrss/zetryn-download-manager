@@ -8,10 +8,13 @@ from collections.abc import Callable
 from pathlib import Path
 
 from .files import (
+    default_folder,
     delete_job_files,
     discard_replaced,
     finished_files,
+    job_files,
     restore_replaced,
+    safe_output_path,
     set_aside_replaced,
 )
 from .models import Job, State, ZdmError
@@ -26,9 +29,12 @@ def _in_thread(work: Callable) -> None:
 
 class Queue:
     def __init__(self, store: Store, make_download: Callable, *, max_parallel: int, output_root: str, mount_point: str = "",
-                 dispatch: Callable, run_async: Callable = _in_thread):
-        """dispatch(function, *args) must run the function on the queue's own thread."""
-        self._store, self._make_download = store, make_download
+                 dispatch: Callable, run_async: Callable = _in_thread, place: Callable = lambda job: None):
+        """dispatch(function, *args) must run the function on the queue's own thread.
+
+        place(job) may choose the folder of a new job. Without one it goes to its usual place in output_root.
+        """
+        self._store, self._make_download, self._place = store, make_download, place
         self._max_parallel, self.output_root, self.mount_point = max_parallel, output_root, mount_point
         self._dispatch, self._run_async = dispatch, run_async
         self._listeners: list[Callable] = []
@@ -91,9 +97,30 @@ class Queue:
         job.request_headers, job.uses_login = fresh.request_headers, fresh.uses_login
         self.resume(job.id)
 
-    def add(self, job: Job) -> Job:
+    def place(self, job: Job) -> None:
+        """Decide where a new job is saved, unless its folder was chosen already."""
+        if not job.folder:
+            self._place(job)
+        if not job.folder:
+            job.output_root, job.mount_point = self.output_root, self.mount_point
+            job.folder = str(default_folder(job, self.output_root))
+
+    def name_taken(self, job: Job) -> bool:
+        """Tell whether saving this placed job would touch the files of something else."""
+        path, own = safe_output_path(job, job.output_root), set()
+        for old in [*self._jobs.values(), *self._leaving.values()]:
+            if self._video_key(old) == self._video_key(job):
+                own.update(job_files(old))
+            elif safe_output_path(old, old.output_root) == path:
+                return True
+        # The ID in a usual name shows that files under it are of this same video.
+        return bool(job.file_name) and not own.issuperset(job_files(job))
+
+    def add(self, job: Job, start: bool = True) -> Job:
         """Queue a job. Earlier unfinished attempts go now; a finished video goes once this one succeeds."""
-        job.output_root, job.mount_point = self.output_root, self.mount_point
+        self.place(job)
+        if not start:
+            job.state = State.PAUSED
         for old in self._same_video(job):
             if old.state != State.DONE:
                 self.remove(old.id)

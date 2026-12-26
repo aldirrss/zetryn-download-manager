@@ -43,8 +43,10 @@ allow YouTube downloaders.
 
 ## Use
 
-- Play a video, click **Download video**, choose a quality. Files go to `ZDM/Video/<site>/` in your videos
-  folder; **Options** in the app changes that.
+- Play a video, click **Download video**, choose a quality. ZDM then asks for the file name and folder;
+  **Download Later** adds it to the list without starting it.
+- Files go to `~/ZDM/videos/<site>/`, and audio to `~/ZDM/audio/<site>/`. **Options** changes the folder and
+  turns off **Ask before each download**.
 - The minus on the button tucks it into the edge of the video. Click the small tab to bring it back.
 - Click the extension icon to open the app, or start it from the application menu.
 - **Add URL** in the app downloads from a pasted link.

@@ -120,6 +120,12 @@ globalThis.ZDM ??= {};
     return parts.map((part, index) => (index ? String(part).padStart(2, '0') : part)).join(':');
   };
 
+  /** What the menu says once the app has answered a download request. */
+  ZDM.addedLabel = ({ existing, asking } = {}) => {
+    if (asking) return 'Continue in the ZDM window';
+    return existing ? 'Already in ZDM' : '✓ Added to downloads';
+  };
+
   ZDM.Overlay = class {
     /** actions: probe(choice), enqueue(result, format, replace), open(jobId), show(), login(), tuck(tucked), disableSite() */
     constructor(actions) {
@@ -283,7 +289,7 @@ globalThis.ZDM ??= {};
 
     showFormats(reply, replace, audio = false) {
       const { title, heights } = reply.payload;
-      const choose = (format) => () => this.run('Adding…', () => this.actions.enqueue(reply, format, replace), (added) => this.showQueued(added.payload?.existing));
+      const choose = (format) => () => this.run('Adding…', () => this.actions.enqueue(reply, format, replace), (added) => this.showQueued(added.payload));
       const tab = (label, forAudio) => {
         const node = button('', () => this.showFormats(reply, replace, forAudio), label);
         node.setAttribute('aria-pressed', String(audio === forAudio));
@@ -308,9 +314,9 @@ globalThis.ZDM ??= {};
         this.foot());
     }
 
-    showQueued(existing) {
+    showQueued(added) {
       const session = this.session;
-      this.render(element('div', 'text', existing ? 'Already in ZDM' : '✓ Added to downloads'), this.foot());
+      this.render(element('div', 'text', ZDM.addedLabel(added)), this.foot());
       setTimeout(() => session === this.session && this.closeMenu(), 5000);
     }
 

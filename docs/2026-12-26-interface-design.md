@@ -19,7 +19,19 @@ on Windows feel at home on Linux. The layout is familiar; the name, icons, and a
 - Several rows can be selected. Double click opens a finished file, right click opens a menu.
 - Follows the light or dark style of the desktop. No thumbnails, so nothing extra is fetched.
 
+## Asking before a download
+
+- On by default; **Ask before each download** in Options turns it off. Applies to Chrome and Add URL.
+- A window of its own, so a click in Chrome does not bring up the whole app: address, category, name,
+  folder, quality, estimated size, free space. Start Download, Download Later (added as paused), Cancel.
+- Nothing is downloaded or saved, login cookies included, until the owner agrees.
+- Changing the category switches between the video and audio only, and suggests that category's folder.
+- A folder can be remembered per category. It is then used as it is, without a folder per site; Options resets it.
+- Each job keeps its own folder and name. A typed name has no ID, so a name already in use is refused, and
+  only files with endings that ZDM writes are ever deleted under it.
+- Continuing an unfinished download does not ask again.
+
 ## For other people
 
-- New installations save to `ZDM` in the user's videos folder. The owner's folder is kept in their settings.
+- New installations save to `~/ZDM`. A folder chosen earlier in Options is kept.
 - MIT license.

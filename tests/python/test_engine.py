@@ -83,6 +83,14 @@ def test_sidecar_has_metadata_but_no_headers(server, tools, root):
     assert "secret" not in sidecar.read_text()
 
 
+def test_chosen_name_and_folder(server, tools, root, tmp_path):
+    folder = tmp_path / "50% off"
+    run = Run(job(f"{server.url}/index.m3u8", folder=str(folder), file_name="Holiday %(id)s"), root, tools).wait()
+    assert run.error is None
+    assert sorted(p.name for p in folder.iterdir()) == ["Holiday %(id)s.info.json", "Holiday %(id)s.mp4"]
+    assert not root.exists()
+
+
 def test_audio_only(server, tools, root):
     run = Run(job(f"{server.url}/movie.mp4", format_choice="audio"), root, tools).wait()
     assert run.error is None
